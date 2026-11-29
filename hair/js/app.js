@@ -1,7 +1,7 @@
 /* Hair Force One: screens, menus, saving, and the main loop. */
 (function () {
   "use strict";
-  var HF = window.HF, E = HF.engine, R = HF.render, A = HF.audio;
+  var HF = window.HF, E = HF.engine, R = HF.render, A = HF.audio, Q = HF.quotes;
   var LAUNCHER = "../";
   var RES = 2;              // backing pixels per logical pixel (960x540 -> 1920x1080)
   var STEP = 1 / 60;
@@ -26,7 +26,11 @@
   if (DIFFS.indexOf(settings.difficulty) < 0) settings.difficulty = "normal";
   if (settings.lives !== 3 && settings.lives !== 5) settings.lives = 3;
   if (typeof settings.sound !== "boolean") settings.sound = true;
+  var QUOTE_MODES = ["voice", "text", "off"];
+  var QUOTE_LABELS = { voice: "Voice", text: "Text only", off: "Off" };
+  if (QUOTE_MODES.indexOf(settings.quotes) < 0) settings.quotes = "voice";
   A.setEnabled(settings.sound);
+  var nextQuote = Q.picker();
 
   var input = HF.input.create(window);
   var ui = {
@@ -36,6 +40,7 @@
     hi: Number(load("hf:hi", 0)) || 0,
     newHigh: false,
     popups: [],
+    quote: null,         // the line in the hero's speech bubble
     acc: 0,
     last: null,
     t: 0,
@@ -50,7 +55,8 @@
     return [
       { id: "difficulty", label: "Difficulty", value: cap(settings.difficulty) },
       { id: "lives", label: "Lives", value: String(settings.lives) },
-      { id: "sound", label: "Sound", value: settings.sound ? "On" : "Off" }
+      { id: "sound", label: "Sound", value: settings.sound ? "On" : "Off" },
+      { id: "quotes", label: "Quotes", value: QUOTE_LABELS[settings.quotes] }
     ];
   }
 
@@ -86,6 +92,11 @@
     } else if (id === "sound") {
       settings.sound = !settings.sound;
       A.setEnabled(settings.sound);
+    } else if (id === "quotes") {
+      var q = QUOTE_MODES.indexOf(settings.quotes);
+      settings.quotes = QUOTE_MODES[(q + dir + QUOTE_MODES.length) % QUOTE_MODES.length];
+      if (settings.quotes !== "voice") A.hush();
+      if (settings.quotes === "off") ui.quote = null;
     } else return false;
     save("hf:settings", settings);
     refreshMenu();
@@ -122,6 +133,8 @@
     ui.screen = "game";
     ui.menu = null;
     ui.popups = [];
+    ui.quote = null;
+    A.hush();
     ui.acc = 0;
     ui.overT = 0;
     ui.newHigh = false;
@@ -133,12 +146,15 @@
     ui.screen = "title";
     ui.menu = null;
     ui.game = null;
+    ui.quote = null;
+    A.hush();
     input.forget();
   }
 
   function pause() {
     if (ui.screen !== "game") return;
     ui.screen = "pause";
+    A.hush();
     openMenu("pause");
     A.play("move");
   }
@@ -176,6 +192,7 @@
           ui.popups.push({ text: "EXTRA LIFE", x: g.player.x, y: g.player.y - 1, t: 1.6, color: "#8fe07a" });
           A.play("life");
           break;
+        case "fire": A.play("fire"); blurt(); break;
         case "clear": A.play("clear"); saveHigh(); break;
         case "game-over": A.play("over"); break;
         case "stage": break;
@@ -183,6 +200,17 @@
       }
     }
     g.events.length = 0;
+  }
+
+  // Every chaser he fires, the hero blurts out one of the lines in
+  // quotes.js: shown in his speech bubble, and read out unless Quotes is
+  // set to Text only or Sound is off. A new catch replaces the line.
+  function blurt() {
+    if (settings.quotes === "off") return;
+    var q = nextQuote();
+    var t = Q.showFor(q);
+    ui.quote = { q: q, t: t, total: t };
+    if (settings.quotes === "voice") A.say(q);
   }
 
   function updateGame(inp, dt) {
@@ -201,7 +229,9 @@
     events(g);
     ui.popups.forEach(function (p) { p.t -= dt; });
     ui.popups = ui.popups.filter(function (p) { return p.t > 0; });
+    if (ui.quote && (ui.quote.t -= dt) <= 0) ui.quote = null;
     if (g.mode === "over") {
+      ui.quote = null;
       ui.overT += dt;
       if (ui.overT > 1.4) { saveHigh(); ui.screen = "over"; input.forget(); }
     }
@@ -224,7 +254,7 @@
 
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
-    var info = { hi: ui.hi, popups: ui.popups, menuOpen: !!ui.menu };
+    var info = { hi: ui.hi, popups: ui.popups, quote: ui.quote, menuOpen: !!ui.menu };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
     } else {

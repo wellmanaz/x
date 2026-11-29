@@ -628,6 +628,8 @@
       ctx.globalAlpha = 1;
     });
 
+    if (info.quote) quoteBubble(ctx, g, info.quote);
+
     var cx = FX + 25 * TILE / 2;
     if (g.mode === "ready") {
       banner(ctx, cx, 270, m.name.toUpperCase(), m.tip, th);
@@ -642,6 +644,73 @@
         ctx.restore();
       }
     }
+  }
+
+  // ---------- the hero's speech bubble ----------
+
+  function wrapLines(ctx, s, maxW) {
+    var words = s.split(/\s+/), lines = [], line = "";
+    for (var i = 0; i < words.length; i++) {
+      var tryLine = line ? line + " " + words[i] : words[i];
+      if (line && ctx.measureText(tryLine).width > maxW) { lines.push(line); line = words[i]; }
+      else line = tryLine;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  // A big comic bubble across the half of the maze the hero is not in, with
+  // its tail pointing at him: the line in quotes, and where it is from.
+  function quoteBubble(ctx, g, quote) {
+    var q = quote.q, p = g.player;
+    var age = quote.total - quote.t;
+    var a = Math.min(1, age / 0.15, quote.t / 0.3);
+    if (a <= 0) return;
+    var W = 556, padX = 22, maxW = W - padX * 2;
+    var size = 21, lines;
+    for (;;) {
+      ctx.font = "bold " + size + "px " + FONT;
+      lines = wrapLines(ctx, "“" + q.text + "”", maxW);
+      if (lines.length <= 4 || size <= 15) break;
+      size -= 2;
+    }
+    var lineH = size * 1.22;
+    var H = 18 + lines.length * lineH + 28;
+    var hx = px(p.x), hy = py(p.y);
+    var midY = FY + 21 * TILE / 2;
+    var below = hy < midY;                       // hero up top: bubble below
+    var bx = FX + (25 * TILE - W) / 2;
+    var by = below ? FY + 21 * TILE - H - 14 : FY + 12;
+    var pop = 0.85 + 0.15 * Math.min(1, age / 0.15);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(bx + W / 2, by + H / 2);
+    ctx.scale(pop, pop);
+    ctx.translate(-(bx + W / 2), -(by + H / 2));
+
+    // the tail, from the bubble's edge toward the hero
+    var tx = Math.max(bx + 40, Math.min(bx + W - 40, hx));
+    var ty = below ? by : by + H;
+    var tipX = tx + (hx - tx) * 0.5;
+    var reach = Math.min(70, Math.abs(hy - ty) * 0.55);
+    var tipY = ty + (below ? -reach : reach);
+    ctx.beginPath();
+    ctx.moveTo(tx - 16, ty); ctx.lineTo(tipX, tipY); ctx.lineTo(tx + 16, ty); ctx.closePath();
+    ctx.fillStyle = "#fffdf4"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = "#120a04"; ctx.stroke();
+
+    roundRect(ctx, bx, by, W, H, 22);
+    ctx.fillStyle = "#fffdf4"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = "#120a04"; ctx.stroke();
+    // cover the tail's join so it reads as one shape
+    ctx.fillStyle = "#fffdf4";
+    ctx.fillRect(tx - 13, below ? by - 1 : by + H - 3, 26, 4);
+
+    for (var i = 0; i < lines.length; i++) {
+      text(ctx, lines[i], bx + W / 2, by + 14 + size + i * lineH, size, "#120a04", "center", "bold");
+    }
+    text(ctx, "— Donald Trump, " + q.source, bx + W / 2, by + H - 12, 14, "#7a4a12", "center", "bold");
+    ctx.restore();
   }
 
   function banner(ctx, x, y, title, tip, th) {

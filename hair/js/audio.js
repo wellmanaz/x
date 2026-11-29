@@ -62,9 +62,67 @@
     choose: function () { tone(660, 880, 0.08, "square", 0.04); }
   };
 
+  // ---------- the hero's lines (see quotes.js) ----------
+  // Read out by the browser's own speech voice, or a clip the player added.
+  // Nothing plays while Sound is off.
+
+  var clip = null;
+
+  function speech() {
+    try { return window.speechSynthesis || null; } catch (e) { return null; }
+  }
+
+  function speak(text) {
+    var sp = speech();
+    if (!sp || typeof window.SpeechSynthesisUtterance !== "function") return false;
+    try {
+      var u = new window.SpeechSynthesisUtterance(text);
+      var voices = sp.getVoices ? sp.getVoices() : [];
+      var v = null;
+      for (var i = 0; i < voices.length && !v; i++) if (/^en-US/i.test(voices[i].lang)) v = voices[i];
+      for (var k = 0; k < voices.length && !v; k++) if (/^en/i.test(voices[k].lang)) v = voices[k];
+      if (v) u.voice = v;
+      u.rate = 1.05;
+      u.volume = 0.9;
+      sp.cancel();
+      sp.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function hush() {
+    var sp = speech();
+    if (sp) { try { sp.cancel(); } catch (e) { /* ignore */ } }
+    if (clip) { try { clip.pause(); } catch (e) { /* ignore */ } clip = null; }
+  }
+
+  function say(q) {
+    if (!enabled || !q) return;
+    hush();
+    if (q.clip && typeof window.Audio === "function") {
+      try {
+        var el = new window.Audio(q.clip);
+        clip = el;
+        var fallback = function () { if (clip === el) { clip = null; speak(q.text); } };
+        el.addEventListener("error", fallback);
+        var p = el.play();
+        if (p && p.catch) p.catch(fallback);
+        return;
+      } catch (e) { clip = null; }
+    }
+    speak(q.text);
+  }
+
   HF.audio = {
     play: function (name) { if (enabled && SOUNDS[name]) { try { SOUNDS[name](); } catch (e) { /* ignore */ } } },
-    unlock: function () { ac(); },
-    setEnabled: function (on) { enabled = !!on; }
+    unlock: function () {
+      ac();
+      // Some browsers load their voices late; asking now has them ready.
+      var sp = speech();
+      if (sp && sp.getVoices) { try { sp.getVoices(); } catch (e) { /* ignore */ } }
+    },
+    setEnabled: function (on) { enabled = !!on; if (!enabled) hush(); },
+    say: say,
+    hush: hush
   };
 })();

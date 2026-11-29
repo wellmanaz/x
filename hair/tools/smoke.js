@@ -42,6 +42,7 @@ function makePad() {
 (async function main() {
   const pad = makePad();
   let padOn = false;
+  const spoken = [];
   const dom = new JSDOM(pageHtml(), {
     runScripts: "dangerously",
     pretendToBeVisual: true,
@@ -51,6 +52,13 @@ function makePad() {
       window.HTMLCanvasElement.prototype.getContext = function () {
         if (!this._real) this._real = createCanvas(this.width || 300, this.height || 150);
         return this._real.getContext("2d");
+      };
+      // A speech voice that writes down what it is asked to say.
+      window.SpeechSynthesisUtterance = function (text) { this.text = text; };
+      window.speechSynthesis = {
+        getVoices: () => [{ lang: "en-US", name: "Test voice" }],
+        speak: (u) => spoken.push(u.text),
+        cancel: () => {}
       };
       Object.defineProperty(window.navigator, "getGamepads", {
         value: () => (padOn ? [pad, null, null, null] : [null, null, null, null])
@@ -134,7 +142,16 @@ function makePad() {
     JSON.parse(w.localStorage.getItem("hf:settings")).sound === false);
   tap(0);
   check("and back on", app.settings.sound === true);
-  tap(12); tap(12);
+  tap(13);
+  check("next row down is Quotes", ui.menu.rows[ui.menu.index].id === "quotes");
+  tap(0);
+  check("A sets Quotes to Text only, saved", app.settings.quotes === "text" &&
+    JSON.parse(w.localStorage.getItem("hf:settings")).quotes === "text");
+  tap(0);
+  check("then Off", app.settings.quotes === "off");
+  tap(0);
+  check("then back to Voice", app.settings.quotes === "voice");
+  tap(12); tap(12); tap(12);
   check("up to Difficulty", ui.menu.rows[ui.menu.index].id === "difficulty");
   pad.set(15, true); frames(2); pad.set(15, false); frames(2);
   check("right changes the difficulty", app.settings.difficulty === "hard");
@@ -192,7 +209,39 @@ function makePad() {
   runner.x = gb.player.x; runner.y = gb.player.y; runner.dx = 0; runner.dy = 0;
   frames(2);
   check("touching a scared chaser fires it", runner.state === "fired" && ui.popups.some((p) => p.label));
+  check("and the hero says one of his lines", !!ui.quote && w.HF.quotes.LIST.indexOf(ui.quote.q) >= 0);
+  check("read out by the speech voice", spoken.length === 1 && spoken[0] === ui.quote.q.text, JSON.stringify(spoken));
   shot("06-bigly");
+  const first = ui.quote.q;
+  // Line a chaser up on the hero, scared, so the next step fires it.
+  function fireOne(skip) {
+    const c = gb.chasers.find((k) => k !== skip && k.state !== "fired");
+    c.state = "flee"; c.x = gb.player.x; c.y = gb.player.y; c.dx = 0; c.dy = 0;
+    frames(2);
+    return c;
+  }
+  const second = fireOne(runner);
+  check("the next catch brings a different line", second.state === "fired" && ui.quote && ui.quote.q !== first && spoken.length === 2);
+  gb.invincible = true; // nobody catches the hero while the line is read
+  frames(Math.ceil(ui.quote.t * 60) + 2);
+  check("the bubble goes once it has been read", !ui.quote);
+
+  // Quotes: Text only shows the bubble but says nothing; Off shows nothing.
+  app.settings.quotes = "text";
+  let before = spoken.length;
+  fireOne(runner);
+  check("Text only: a line in the bubble, no voice", !!ui.quote && spoken.length === before);
+  app.settings.quotes = "off";
+  ui.quote = null;
+  fireOne(runner);
+  check("Off: no bubble and no voice", !ui.quote && spoken.length === before);
+  app.settings.quotes = "voice";
+  app.settings.sound = false; w.HF.audio.setEnabled(false);
+  fireOne(runner);
+  check("Sound off: the bubble still shows, the voice stays quiet", !!ui.quote && spoken.length === before);
+  app.settings.sound = true; w.HF.audio.setEnabled(true);
+  ui.quote = null;
+  gb.invincible = false;
 
   // Game over and back to the title.
   gb.lives = 1;
