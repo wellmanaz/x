@@ -92,52 +92,117 @@
       ctx.scale(Math.max(0.05, shrink), Math.max(0.05, shrink));
     }
     ctx.scale(s * look, s);
+    ctx.translate(0, 1.5);
 
-    // tie and collar
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.moveTo(-5, 8); ctx.lineTo(0, 11); ctx.lineTo(5, 8); ctx.lineTo(4, 12); ctx.lineTo(-4, 12); ctx.closePath(); ctx.fill();
+    slugBody(ctx, moving, t);
+
+    // the head sits up front on the body, scowling
+    ctx.save();
+    ctx.translate(6, -7.5);
+    ctx.scale(0.74, 0.74);
+    face(ctx, t, o);
+    hair(ctx, flow, moving, t, o, dying);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // The big slug body (facing right): a fat torso and belly up front and a
+  // long ringed tail lying behind, curling up at the tip and wiggling as he
+  // slides along.
+  function slugBody(ctx, moving, t) {
+    var w = moving ? Math.sin(t * 14) * 1.4 : Math.sin(t * 3) * 0.4;
+    var skin = ctx.createLinearGradient(0, -6, 0, 13);
+    skin.addColorStop(0, "#dca46e");
+    skin.addColorStop(0.55, "#c08252");
+    skin.addColorStop(1, "#8c5832");
+    ctx.beginPath();
+    ctx.moveTo(13, 12);
+    ctx.bezierCurveTo(6, 13.6, -6, 13.4, -14, 12.2);                 // along the ground
+    ctx.bezierCurveTo(-19, 11.4, -23, 10 + w, -25, 7 + w);            // under the tail
+    ctx.bezierCurveTo(-26.4, 4.6 + w, -25.6, 2 + w, -23.4, 2.6 + w);  // the tip curls up
+    ctx.bezierCurveTo(-22.6, 4.4 + w, -21, 5.4 + w, -18, 5.2);
+    ctx.bezierCurveTo(-13, 4.8, -9, 2.6, -6.5, -0.5);                 // top of the tail
+    ctx.bezierCurveTo(-4, -4, 0, -5.6, 5, -5.6);                      // back and shoulders
+    ctx.bezierCurveTo(11, -5.6, 14.6, -2, 15.4, 3);                   // chest
+    ctx.bezierCurveTo(16, 7, 15.4, 10.4, 13, 12);                     // the belly
+    ctx.closePath();
+    ctx.fillStyle = skin;
+    ctx.fill();
+    ctx.lineWidth = 0.9; ctx.strokeStyle = "#5a3418"; ctx.stroke();
+
+    // greenish underside of the tail
+    ctx.strokeStyle = "rgba(104,136,92,0.8)"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5, 12.6); ctx.bezierCurveTo(-13, 12, -20, 10.2 + w, -24, 6.6 + w);
+    ctx.stroke();
+
+    // rings across the tail
+    ctx.strokeStyle = "rgba(92,54,26,0.6)"; ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (var k = 0; k < 5; k++) {
+      var f = k / 4, rx = -8 - k * 3.4;
+      var top = 2.4 + f * 2.8 + w * f, bot = 12.2 - f * 2.6 + w * f;
+      ctx.moveTo(rx + 1.4, top); ctx.quadraticCurveTo(rx - 0.8, (top + bot) / 2, rx + 0.8, bot);
+    }
+    ctx.stroke();
+
+    // the belly, with a fold under it
+    ellipse(ctx, 6.5, 5, 8, 6, "rgba(246,200,146,0.5)");
+    ctx.strokeStyle = "rgba(120,70,36,0.55)"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-1, 9.4); ctx.quadraticCurveTo(6, 12.2, 13.6, 9); ctx.stroke();
+
+    // red collar band and the long red tie down the belly
+    ctx.strokeStyle = "#c42424"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(1.6, -2); ctx.quadraticCurveTo(6.5, 0.8, 11.4, -2); ctx.stroke();
     ctx.fillStyle = "#d42a2a";
-    ctx.beginPath(); ctx.moveTo(-1.6, 10); ctx.lineTo(1.6, 10); ctx.lineTo(1.2, 12); ctx.lineTo(2.4, 19); ctx.lineTo(0, 21.5); ctx.lineTo(-2.4, 19); ctx.lineTo(-1.2, 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6.2, -0.4); ctx.lineTo(8.8, -0.4); ctx.lineTo(8.4, 1.6);
+    ctx.lineTo(10, 10.4); ctx.lineTo(8.1, 12.4); ctx.lineTo(6.4, 10.4); ctx.lineTo(7, 1.6);
+    ctx.closePath(); ctx.fill();
     ctx.fillStyle = "#a81c1c";
-    ctx.fillRect(-1.6, 10, 3.2, 2);
+    ctx.fillRect(6.4, -0.4, 2.4, 1.6);
 
+    // a stubby arm up front, hand raised
+    ctx.strokeStyle = "#c98854"; ctx.lineWidth = 3.4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(15.4, 4.2); ctx.lineTo(17.2, 0.6); ctx.stroke();
+    circle(ctx, 17.6, -0.6, 1.9, "#dc9a64");
+  }
+
+  // The face: big, orange and scowling (drawn at the head's own scale).
+  function face(ctx, t, o) {
     // ear at the back of the head
     ellipse(ctx, -8.6, 1.5, 2.2, 3.2, "#e98a3c");
 
-    // face
-    var face = ctx.createLinearGradient(0, -10, 0, 11);
-    face.addColorStop(0, "#ffb15a");
-    face.addColorStop(1, "#e47a30");
-    ctx.fillStyle = face;
-    ctx.beginPath(); ctx.ellipse(0.5, 1, 9.2, 10, 0, 0, Math.PI * 2); ctx.fill();
-    // jowls
-    ellipse(ctx, 4.5, 6.5, 4, 3, "#ec8a3a");
+    var f = ctx.createLinearGradient(0, -10, 0, 12);
+    f.addColorStop(0, "#ffb15a");
+    f.addColorStop(1, "#e47a30");
+    ctx.fillStyle = f;
+    ctx.beginPath(); ctx.ellipse(0.5, 1.5, 9.4, 10.4, 0, 0, Math.PI * 2); ctx.fill();
+    // heavy jowls
+    ellipse(ctx, 4.8, 7, 4.6, 3.4, "#ec8a3a");
 
     // pale patches round the eyes
-    ellipse(ctx, 1.8, -1.2, 3, 2.1, "#ffe2b6");
-    ellipse(ctx, 7.2, -1.2, 2.4, 2, "#ffe2b6");
+    ellipse(ctx, 1.8, -1, 3, 2.1, "#ffe2b6");
+    ellipse(ctx, 7.2, -1, 2.4, 2, "#ffe2b6");
 
-    // squinting eyes and blond brows
+    // narrowed eyes under brows pulled down into a scowl
     ctx.strokeStyle = "#3a2410"; ctx.lineWidth = 1.3; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(0.4, -1); ctx.lineTo(3.2, -1.2); ctx.moveTo(6, -1.2); ctx.lineTo(8.4, -1); ctx.stroke();
-    ctx.strokeStyle = "#f4d36a"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(-0.4, -4.2); ctx.lineTo(3.4, -3.4); ctx.moveTo(5.8, -3.4); ctx.lineTo(9, -4.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.4, -0.6); ctx.lineTo(3.2, -0.9); ctx.moveTo(6, -0.9); ctx.lineTo(8.4, -0.6); ctx.stroke();
+    ctx.strokeStyle = "#f4d36a"; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-0.6, -4.8); ctx.lineTo(3.6, -2.6); ctx.moveTo(5.6, -2.6); ctx.lineTo(9.2, -4.6); ctx.stroke();
 
     // nose
-    ellipse(ctx, 6.4, 2.2, 2, 1.6, "#f0903f");
+    ellipse(ctx, 6.4, 2.4, 2, 1.6, "#f0903f");
 
-    // pursed lips, opening and closing while he talks
+    // a pursed frown that opens while he talks
     var open = o.talk ? (Math.sin(t * 22) > 0) : false;
     if (open) {
-      ellipse(ctx, 5, 6, 2.7, 2.2, "#c2504a");
-      ellipse(ctx, 5, 6, 1.6, 1.2, "#4a1410");
+      ellipse(ctx, 5, 6.4, 2.7, 2.2, "#c2504a");
+      ellipse(ctx, 5, 6.4, 1.6, 1.2, "#4a1410");
     } else {
-      ellipse(ctx, 5, 6, 2.8, 1.4, "#c2504a");
-      ellipse(ctx, 5, 5.9, 1.4, 0.5, "#8a2a24");
+      ctx.strokeStyle = "#b8463e"; ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.moveTo(2.4, 7.6); ctx.quadraticCurveTo(5, 4.8, 7.6, 7.4); ctx.stroke();
     }
-
-    hair(ctx, flow, moving, t, o, dying);
-    ctx.restore();
   }
 
   function hair(ctx, flow, moving, t, o, dying) {
@@ -539,7 +604,7 @@
     text(ctx, String(g.coinsLeft), 20, 356, 24, "#ffd447", "left", "bold", MONO);
 
     text(ctx, "LIVES", 20, 398, 15, "#8f95b2");
-    for (var i = 0; i < Math.min(g.lives, 5); i++) hero(ctx, 32 + i * 28, 430, 1, null, t, { scale: 0.62 });
+    for (var i = 0; i < Math.min(g.lives, 5); i++) hero(ctx, 34 + i * 31, 430, 1, null, t, { scale: 0.55 });
 
     // right panel
     var rx = FX + 25 * TILE + 22;
@@ -730,6 +795,17 @@
 
   // ---------- title and menus ----------
 
+  // The title picture (the player's own art), loaded once. Until it has
+  // loaded, or if it cannot, the drawn hero stands in for it.
+  var art = { title: null };
+  if (typeof Image !== "undefined") {
+    try {
+      var pic = new Image();
+      pic.onload = function () { if (pic.naturalWidth) art.title = pic; };
+      pic.src = "art/hair-force-one.webp?v=1";
+    } catch (e) { /* no picture */ }
+  }
+
   function title(ctx, info, t) {
     var bg = ctx.createLinearGradient(0, 0, 0, 540);
     bg.addColorStop(0, "#141a44"); bg.addColorStop(1, "#05060f");
@@ -742,24 +818,33 @@
       ctx.fillStyle = gr;
       ctx.beginPath(); ctx.moveTo(sx - 40, 540); ctx.lineTo(sx - 200, 0); ctx.lineTo(sx + 200, 0); ctx.lineTo(sx + 40, 540); ctx.fill();
     }
-    // a row of gold coins
-    for (var i = 0; i < 18; i++) coin(ctx, 60 + i * 50, 470);
+    // a row of gold coins, eaten by the hero as he slides along it
+    var runX = (t * 90) % 1060 - 50;
+    for (var i = 0; i < 18; i++) if (60 + i * 50 > runX + 12) coin(ctx, 60 + i * 50, 470);
 
-    // the hero, big, hair in a gale
-    hero(ctx, 250, 230, 1, [1, 0], t, { scale: 7.2, talk: Math.floor(t / 1.5) % 2 === 0 });
+    // the picture on the left
+    var pic = art.title;
+    if (pic) {
+      var pw = 548, ph = pw * (pic.naturalHeight || pic.height) / (pic.naturalWidth || pic.width);
+      ctx.drawImage(pic, -4, 446 - ph, pw, ph);
+    } else {
+      hero(ctx, 250, 250, 1, [1, 0], t, { scale: 6.4, talk: Math.floor(t / 1.5) % 2 === 0 });
+    }
+    hero(ctx, runX, 464, 1, [1, 0], t, { scale: 1.6 });
 
-    outlined(ctx, "HAIR", 690, 112, 96, "#ffd447");
-    outlined(ctx, "FORCE ONE", 690, 184, 60, "#ff5a4e");
-    text(ctx, "Grab the gold. Dodge the paperwork.", 690, 220, 20, "#e8ebff", "center", "normal");
+    var cx = 712;
+    outlined(ctx, "HAIR", cx, 112, 96, "#ffd447");
+    outlined(ctx, "FORCE ONE", cx, 184, 60, "#ff5a4e");
+    text(ctx, "Grab the gold. Dodge the paperwork.", cx, 220, 20, "#e8ebff", "center", "normal");
 
     if (!info.menuOpen) {
-      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, "Press A to start", 690, 282, 32, "#fff");
-      text(ctx, "HIGH SCORE " + pad(info.hi || 0, 6), 690, 318, 20, "#ffd447", "center", "bold", MONO);
+      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, "Press A to start", cx, 282, 32, "#fff");
+      text(ctx, "HIGH SCORE " + pad(info.hi || 0, 6), cx, 318, 20, "#ffd447", "center", "bold", MONO);
       // how to play
-      var y = 360;
-      burger(ctx, 520, y - 6, t); text(ctx, "Cheeseburger: go BIGLY and fire them all", 540, y, 16, "#fff", "left", "normal");
-      bricksIcon(ctx, 520, y + 26, 1); text(ctx, "A: drop a brick wall behind you", 540, y + 30, 16, "#fff", "left", "normal");
-      coin(ctx, 520, y + 54); text(ctx, "Pick up every gold coin to clear a stage", 540, y + 60, 16, "#fff", "left", "normal");
+      var y = 360, ix = 562;
+      burger(ctx, ix, y - 6, t); text(ctx, "Cheeseburger: go BIGLY and fire them all", ix + 20, y, 16, "#fff", "left", "normal");
+      bricksIcon(ctx, ix, y + 26, 1); text(ctx, "A: drop a brick wall behind you", ix + 20, y + 30, 16, "#fff", "left", "normal");
+      coin(ctx, ix, y + 54); text(ctx, "Pick up every gold coin to clear a stage", ix + 20, y + 60, 16, "#fff", "left", "normal");
       text(ctx, "Menu: settings     B: back to games", 480, 512, 18, "#c9cde6", "center", "normal");
       text(ctx, "Controller not responding? Hold the Menu button and pick “Use game controls”.", 480, 532, 13, "#8a8fae", "center", "normal");
     }
@@ -798,6 +883,6 @@
 
   HF.render = {
     TILE: TILE, FX: FX, FY: FY, THEMES: THEMES,
-    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero
+    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art
   };
 })();

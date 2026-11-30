@@ -9,7 +9,7 @@ const path = require("path");
 const fs = require("fs");
 const deps = process.env.SMOKE_DEPS || path.join(__dirname, "..", "node_modules");
 const { JSDOM } = require(path.join(deps, "jsdom"));
-const { createCanvas } = require(path.join(deps, "@napi-rs/canvas"));
+const { createCanvas, loadImage } = require(path.join(deps, "@napi-rs/canvas"));
 
 const shots = process.argv[2] || null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -87,6 +87,19 @@ function makePad() {
   check("scripts loaded", !!(app && E && w.HF.render && w.HF.input && w.HF.audio && w.HF.MAZES));
   frames(5);
   check("starts on the title screen", ui.screen === "title");
+  shot("01b-title-without-picture");
+
+  // The title picture: jsdom loads no images, so hand it the real file.
+  const ref = (fs.readFileSync(path.join(ROOT, "js", "render.js"), "utf8").match(/"(art\/[^"?]+)/) || [])[1];
+  const artFile = ref && path.join(ROOT, ref);
+  check("the title picture the page asks for is in the folder", !!artFile && fs.existsSync(artFile), ref);
+  check("and it is web-sized", !!artFile && fs.existsSync(artFile) && fs.statSync(artFile).size < 300 * 1024);
+  if (artFile && fs.existsSync(artFile)) {
+    w.HF.render.art.title = await loadImage(fs.readFileSync(artFile));
+    frames(5);
+    check("the title draws the picture", ui.screen === "title" && w.HF.render.art.title.width > 0);
+  }
+  frames(100);   // let the little hero slide along the coins a way
   shot("01-title");
 
   // The A press that opened the page is still held when the pad appears.
