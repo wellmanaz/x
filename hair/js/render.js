@@ -712,14 +712,24 @@
   }
 
   // The title's latest-update note: "NEW Dec 1:" in yellow, then the note,
-  // over two lines at most (cut with an ellipsis if it would need more).
+  // over two lines at most. The type gets a little smaller if it has to;
+  // past that, the note is cut with an ellipsis.
   var NEWS_W = 386;
   function newsLines(ctx, n, maxW) {
-    if (!n || !n.text) return [];
-    var label = "NEW" + (n.date ? " " + n.date : "") + ":";
-    ctx.font = "bold 15px " + FONT;
+    var out = [];
+    for (var size = 15; size >= 13; size--) {
+      out = newsAt(ctx, n, maxW, size);
+      if (!out.cut) break;
+    }
+    return out;
+  }
+  function newsAt(ctx, n, maxW, size) {
+    var none = [];
+    if (!n || !n.text) return none;
+    var label = "NEW" + (n.date ? " " + n.date : "") + ":", cut = false;
+    ctx.font = "bold " + size + "px " + FONT;
     var indent = ctx.measureText(label + " ").width;
-    ctx.font = "normal 15px " + FONT;
+    ctx.font = "normal " + size + "px " + FONT;
     var words = String(n.text).split(/\s+/), lines = [], line = "", room = maxW - indent;
     for (var i = 0; i < words.length; i++) {
       var tryLine = line ? line + " " + words[i] : words[i];
@@ -733,8 +743,11 @@
       var last = lines[1];
       while (last && ctx.measureText(last + "\u2026").width > maxW) last = last.replace(/\s*\S+$/, "");
       lines[1] = last + "\u2026";
+      cut = true;
     }
-    return lines.map(function (s, k) { return { label: k === 0 ? label : null, indent: k === 0 ? indent : 0, text: s }; });
+    var out = lines.map(function (s, k) { return { label: k === 0 ? label : null, indent: k === 0 ? indent : 0, text: s, size: size }; });
+    out.cut = cut;
+    return out;
   }
 
   // ---------- the hero's speech bubble ----------
@@ -875,8 +888,8 @@
       // the latest update
       newsLines(ctx, info.news, NEWS_W).forEach(function (ln, i) {
         var ly = y + 82 + i * 18;
-        if (ln.label) text(ctx, ln.label, ix - 8, ly, 15, "#ffd447", "left", "bold");
-        text(ctx, ln.text, ix - 8 + ln.indent, ly, 15, "#e8ebff", "left", "normal");
+        if (ln.label) text(ctx, ln.label, ix - 8, ly, ln.size, "#ffd447", "left", "bold");
+        text(ctx, ln.text, ix - 8 + ln.indent, ly, ln.size, "#e8ebff", "left", "normal");
       });
       text(ctx, "Menu: settings     B: back to games", 480, 512, 18, "#c9cde6", "center", "normal");
       text(ctx, "Controller not responding? Hold the Menu button and pick “Use game controls”.", 480, 532, 13, "#8a8fae", "center", "normal");

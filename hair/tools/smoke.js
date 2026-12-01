@@ -145,8 +145,8 @@ function makePad() {
   shot("01-title");
   const newsCtx = w.document.getElementById("game").getContext("2d");
   const news = w.HF.render.newsLines(newsCtx, w.HF.NEWS, w.HF.render.NEWS_W);
-  check("the title shows the latest update, whole, in two lines at most", news.length >= 1 && news.length <= 2 &&
-    !/\u2026$/.test(news[news.length - 1].text) && news[0].label.indexOf(w.HF.NEWS.date) > 0,
+  check("the title shows the latest update, whole, in two lines at most, at full size", news.length >= 1 && news.length <= 2 &&
+    !news.cut && news[0].size === 15 && news[0].label.indexOf(w.HF.NEWS.date) > 0,
     JSON.stringify(news));
   check("the page asks Edge for the controller as it loads", w.navigator.gamepadInputEmulation === "gamepad");
 
