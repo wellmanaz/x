@@ -854,20 +854,20 @@
   function menu(ctx, m) {
     ctx.fillStyle = "rgba(0,0,0,0.66)";
     ctx.fillRect(0, 0, 960, 540);
-    var w = 480, rowH = 52, h = 110 + m.rows.length * rowH;
+    var w = 480, rowH = m.rows.length > 7 ? 46 : 52, h = 110 + m.rows.length * rowH;
     var x = 480 - w / 2, y = 270 - h / 2;
     ctx.fillStyle = "#121633"; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = "#ffd447"; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
     outlined(ctx, m.title, 480, y + 50, 32, "#ffd447");
     m.rows.forEach(function (r, i) {
-      var ry = y + 82 + i * rowH;
+      var ry = y + 82 + i * rowH, mid = ry + Math.round((rowH - 8) / 2) + 8;
       var sel = i === m.index;
       if (sel) {
         ctx.fillStyle = "#2a3168"; ctx.fillRect(x + 16, ry, w - 32, rowH - 8);
         ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(x + 16, ry, w - 32, rowH - 8);
       }
-      text(ctx, r.label, x + 36, ry + 30, 22, sel ? "#fff" : "#c9cde6");
-      if (r.value != null) text(ctx, "◀ " + r.value + " ▶", x + w - 36, ry + 30, 22, sel ? "#ffd447" : "#c9cde6", "right");
+      text(ctx, r.label, x + 36, mid, 22, sel ? "#fff" : "#c9cde6");
+      if (r.value != null) text(ctx, "◀ " + r.value + " ▶", x + w - 36, mid, 22, sel ? "#ffd447" : "#c9cde6", "right");
     });
     text(ctx, m.hint || "A: choose   B: back", 480, y + h - 14, 16, "#8a8fae", "center", "normal");
   }

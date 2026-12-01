@@ -47,6 +47,7 @@ function makePad() {
   const gains = [];            // the level each one was set to
   let clipFails = false;       // make the next recordings refuse to play
   const voiced = () => played.length;
+  const contexts = [];         // the sound, whose clock the frames move on
   const dom = new JSDOM(pageHtml(), {
     runScripts: "dangerously",
     pretendToBeVisual: true,
@@ -75,10 +76,16 @@ function makePad() {
       Object.defineProperty(window, "Audio", { value: FakeAudio, configurable: true, writable: true });
       // A Web Audio context that is running, for the sound effects and the
       // level each recording plays at.
-      function param() { return { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }; }
+      function param() {
+        const p = { value: 1 };
+        for (const k of ["setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "cancelScheduledValues"]) p[k] = () => {};
+        p.setTargetAtTime = (v) => { p.value = v; };
+        return p;
+      }
       function node(extra) { return Object.assign({ connect() {}, disconnect() {}, start() {}, stop() {} }, extra); }
       window.AudioContext = function () {
         this.state = "running"; this.currentTime = 0; this.sampleRate = 44100; this.destination = node();
+        contexts.push(this);
       };
       Object.assign(window.AudioContext.prototype, {
         resume() { return Promise.resolve(); },
@@ -103,7 +110,14 @@ function makePad() {
 
   const app = w.HF.app, E = w.HF.engine, ui = app.ui;
   let now = 1000;
-  function frames(n) { for (let i = 0; i < n; i++) { now += 1000 / 60; app.frame(now); } }
+  function frames(n) {
+    for (let i = 0; i < n; i++) {
+      now += 1000 / 60;
+      contexts.forEach((c) => { c.currentTime += 1 / 60; });
+      app.frame(now);
+    }
+  }
+  const tune = () => app.music.state().track;
   function tap(i) { pad.set(i, true); frames(2); pad.set(i, false); frames(2); }
   function key(k, type) { w.dispatchEvent(new w.KeyboardEvent(type || "keydown", { key: k, bubbles: true })); }
   function shot(name) {
@@ -139,9 +153,11 @@ function makePad() {
   frames(2);
   tap(0);
   check("A starts a game", ui.screen === "game" && ui.game && ui.game.mode === "ready");
+  check("the music opens with its fanfare", tune() === "intro");
   shot("02-ready");
   frames(Math.ceil(E.C.READY_TIME * 60) + 5);
   check("after the stage banner the maze is live", ui.game.mode === "play");
+  check("and the siren plays", tune() === "siren" && app.music.state().steps > 0);
 
   const g = ui.game;
   g.invincible = true;
@@ -167,6 +183,7 @@ function makePad() {
   check("holding Menu (Edge's own menu) does not pause", ui.screen === "game");
   tap(9);
   check("a short Menu press pauses", ui.screen === "pause" && ui.menu && ui.menu.kind === "pause");
+  check("the music stops while paused", tune() === null);
   shot("04-pause");
   const t0 = g.t;
   frames(30);
@@ -184,6 +201,17 @@ function makePad() {
   tap(0);
   check("and back on", app.settings.sound === true);
   tap(13);
+  check("next row down is Music", ui.menu.rows[ui.menu.index].id === "music" && ui.menu.rows[ui.menu.index].value === "On");
+  tap(0);
+  check("A turns the music off, saved", app.settings.music === false &&
+    JSON.parse(w.localStorage.getItem("hf:settings")).music === false);
+  tap(1); frames(10);
+  check("and the game plays on without it", ui.screen === "game" && tune() === null);
+  tap(1);
+  for (let i = 0; i < 4; i++) tap(13);
+  tap(0);
+  check("back on", app.settings.music === true && ui.menu.rows[ui.menu.index].value === "On");
+  tap(13);
   check("next row down is Quotes", ui.menu.rows[ui.menu.index].id === "quotes");
   tap(0);
   check("A sets Quotes to Text only, saved", app.settings.quotes === "text" &&
@@ -192,7 +220,7 @@ function makePad() {
   check("then Off", app.settings.quotes === "off");
   tap(0);
   check("then back to On", app.settings.quotes === "on" && ui.menu.rows[ui.menu.index].value === "On");
-  tap(12); tap(12); tap(12);
+  tap(12); tap(12); tap(12); tap(12);
   check("up to Difficulty", ui.menu.rows[ui.menu.index].id === "difficulty");
   pad.set(15, true); frames(2); pad.set(15, false); frames(2);
   check("right changes the difficulty", app.settings.difficulty === "hard");
@@ -200,6 +228,8 @@ function makePad() {
   check("left changes it back", app.settings.difficulty === "normal");
   tap(1);
   check("B closes the pause menu", ui.screen === "game");
+  frames(2);
+  check("and the siren comes back", tune() === "siren");
 
   // Browser Back (Edge's B in browsing mode) pauses instead of leaving.
   w.dispatchEvent(new w.PopStateEvent("popstate", { state: null }));
@@ -246,6 +276,8 @@ function makePad() {
   gb.player.dx = 0; gb.player.dy = 0;
   frames(2);
   check("a cheeseburger goes bigly", gb.bigly > 0 && gb.chasers.some((c) => c.state === "flee"));
+  check("and the music switches to its cheeseburger loop", tune() === "bigly");
+  check("sinking under the clip", app.music.state().ducked === true);
   const biglyFits = w.HF.quotes.fitFor("bigly");
   check("and plays a clip that fits, with its bubble", played.length === 1 && !!ui.quote &&
     biglyFits.indexOf(ui.quote.q.id) >= 0 && played[0].src === ui.quote.q.clip.src, ui.quote && ui.quote.q.id);
@@ -354,6 +386,7 @@ function makePad() {
   shot("07-dying");
   frames(Math.ceil((E.C.DYING_TIME + 2) * 60));
   check("losing the last life shows Game Over", ui.screen === "over");
+  check("no music on Game Over", tune() === null);
   shot("08-game-over");
   tap(0);
   check("A plays again", ui.screen === "game" && ui.game !== gb);
@@ -370,6 +403,9 @@ function makePad() {
   check("clearing a stage plays a clip that fits", gc.mode === "clear" && played.length === pn + 1 && !!ui.quote &&
     w.HF.quotes.fitFor("clear").indexOf(ui.quote.q.id) >= 0, gc.mode + " " + (ui.quote && ui.quote.q.id));
   shot("09-clear");
+  check("the music stops for the stage clear", tune() === null);
+  frames(Math.ceil(E.C.CLEAR_TIME * 60) + 3);
+  check("the next stage opens with the fanfare", gc.mode === "ready" && gc.stageNum === 1 && tune() === "intro");
   tap(1);
   ui.menu.index = ui.menu.rows.length - 1; tap(0);
   check("back at the title", ui.screen === "title");

@@ -26,3 +26,6 @@ check that every file here is used once.
 
 Settings > Quotes is On (recording and bubble), Text only (bubble, no
 sound) or Off. Nothing plays while Settings > Sound is off.
+
+The background music (js/music.js) sinks down while a clip plays, so the
+clip stays clear. Settings > Music turns just the music off.

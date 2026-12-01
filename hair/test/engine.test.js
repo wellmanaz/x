@@ -113,6 +113,56 @@ for (const spec of E.MAZES) {
   });
 }
 
+// No long corridors to get trapped in: walking any path, the hero meets a
+// junction (a tile with three or more ways out) within 10 tiles, and there
+// are no dead ends.  Elevators are not counted as a way out, so this holds
+// for the chasers too.
+const MAX_RUN = 10;
+function corridors(m) {
+  const open = (x, y) => x >= 0 && y >= 0 && x < m.W && y < m.H && at(m, x, y) === "path";
+  const ways = (x, y) => STEPS.map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => open(a, b));
+  const dead = [], runs = [], seen = new Set();
+  for (const t of findAll(m, open)) {
+    const n = ways(t.x, t.y).length;
+    if (n < 2) dead.push(t.x + "," + t.y);
+    if (n !== 2 || seen.has(t.x + "," + t.y)) continue;
+    // Flood the chain of two-way tiles this one sits in.
+    const run = [], todo = [[t.x, t.y]];
+    seen.add(t.x + "," + t.y);
+    while (todo.length) {
+      const [x, y] = todo.pop();
+      run.push(x + "," + y);
+      for (const [a, b] of ways(x, y)) {
+        const k = a + "," + b;
+        if (!seen.has(k) && ways(a, b).length === 2) { seen.add(k); todo.push([a, b]); }
+      }
+    }
+    runs.push(run);
+  }
+  return { dead, runs };
+}
+
+for (const spec of E.MAZES) {
+  test("maze " + spec.key + " has no dead ends and no run longer than " + MAX_RUN + " without a junction", () => {
+    const { dead, runs } = corridors(E.build(spec));
+    assert.deepEqual(dead, [], "dead ends");
+    const long = runs.filter((r) => r.length > MAX_RUN);
+    assert.deepEqual(long.map((r) => r.length + " tiles from " + r[0]), [], "long runs");
+  });
+}
+
+test("the corridor check catches a long winding run and a dead end", () => {
+  // The old Back Nine top band: one 37-tile corridor with a way in at each end.
+  const rows = E.MAZES[1].rows.slice();
+  rows[3] = "#.#...#...#...#...#...#.#";
+  const { runs } = corridors(E.build(Object.assign({}, E.MAZES[1], { rows })));
+  assert.equal(Math.max(...runs.map((r) => r.length)), 37);
+  rows[3] = E.MAZES[1].rows[3];
+  rows[1] = "#o......#######........o#";
+  const { dead } = corridors(E.build(Object.assign({}, E.MAZES[1], { rows })));
+  assert.ok(dead.length > 0);
+});
+
 // ---------- moving about ----------
 
 test("the hero and the chasers stay on the grid and out of walls", () => {

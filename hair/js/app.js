@@ -1,7 +1,7 @@
 /* Hair Force One: screens, menus, saving, and the main loop. */
 (function () {
   "use strict";
-  var HF = window.HF, E = HF.engine, R = HF.render, A = HF.audio, Q = HF.quotes;
+  var HF = window.HF, E = HF.engine, R = HF.render, A = HF.audio, Q = HF.quotes, M = HF.music;
   var LAUNCHER = "../";
   var RES = 2;              // backing pixels per logical pixel (960x540 -> 1920x1080)
   var STEP = 1 / 60;
@@ -26,6 +26,7 @@
   if (DIFFS.indexOf(settings.difficulty) < 0) settings.difficulty = "normal";
   if (settings.lives !== 3 && settings.lives !== 5) settings.lives = 3;
   if (typeof settings.sound !== "boolean") settings.sound = true;
+  if (typeof settings.music !== "boolean") settings.music = true;
   // Quotes: On plays your recording with the bubble, Text only shows the
   // bubble with no sound, Off shows nothing. (Saved "voice" from before
   // the computer voice went is On.)
@@ -35,6 +36,8 @@
   if (QUOTE_MODES.indexOf(settings.quotes) < 0) settings.quotes = "on";
   A.setEnabled(settings.sound);
   var nextLine = Q.dealer();
+  var music = M.createPlayer(A.live);
+  var introN = 0;
 
   var input = HF.input.create(window);
   var ui = {
@@ -45,6 +48,7 @@
     newHigh: false,
     popups: [],
     quote: null,         // the line in the hero's speech bubble
+    intro: null,         // the fanfare owed at the start of this stage
     acc: 0,
     last: null,
     t: 0,
@@ -60,6 +64,7 @@
       { id: "difficulty", label: "Difficulty", value: cap(settings.difficulty) },
       { id: "lives", label: "Lives", value: String(settings.lives) },
       { id: "sound", label: "Sound", value: settings.sound ? "On" : "Off" },
+      { id: "music", label: "Music", value: settings.music ? "On" : "Off" },
       { id: "quotes", label: "Quotes", value: QUOTE_LABELS[settings.quotes] }
     ];
   }
@@ -96,6 +101,8 @@
     } else if (id === "sound") {
       settings.sound = !settings.sound;
       A.setEnabled(settings.sound);
+    } else if (id === "music") {
+      settings.music = !settings.music;
     } else if (id === "quotes") {
       var q = QUOTE_MODES.indexOf(settings.quotes);
       settings.quotes = QUOTE_MODES[(q + dir + QUOTE_MODES.length) % QUOTE_MODES.length];
@@ -143,7 +150,9 @@
     ui.overT = 0;
     ui.newHigh = false;
     input.forget();
-    A.play("start");
+    ui.intro = ++introN;
+    // The music opens with its own fanfare; without it, a little jingle.
+    if (!settings.music) A.play("start");
   }
 
   function toTitle() {
@@ -202,7 +211,7 @@
         case "bricks": A.play("bricks"); blurt("bricks"); break;
         case "clear": A.play("clear"); saveHigh(); blurt("clear"); break;
         case "game-over": A.play("over"); break;
-        case "stage": break;
+        case "stage": ui.intro = ++introN; break;
         default: A.play(e.type);
       }
     }
@@ -237,6 +246,7 @@
       build = false;
     }
     events(g);
+    if (g.mode !== "ready") ui.intro = null;
     ui.popups.forEach(function (p) { p.t -= dt; });
     ui.popups = ui.popups.filter(function (p) { return p.t > 0; });
     if (ui.quote && (ui.quote.t -= dt) <= 0) ui.quote = null;
@@ -282,7 +292,17 @@
     var inp = input.poll(nowMs);
     if (inp.pressed.a || inp.pressed.x) A.unlock();
     update(inp, dt);
+    playMusic();
     draw();
+  }
+
+  function playMusic() {
+    var g = ui.game;
+    music.update(M.want({
+      music: settings.music, screen: ui.screen, menuOpen: !!ui.menu,
+      mode: g && g.mode, bigly: g && g.bigly, coinsLeft: g && g.coinsLeft, coins: g && g.maze.coins,
+      intro: ui.intro
+    }), A.talking());
   }
 
   function loop(now) {
@@ -313,7 +333,7 @@
   });
 
   HF.app = {
-    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back,
+    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music,
     leave: function () { leave(); }
   };
 

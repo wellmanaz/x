@@ -1,5 +1,6 @@
 /* Hair Force One: little synthesized sound effects (Web Audio, no files),
- * and the hero's lines: your recordings. */
+ * and the hero's lines: your recordings. The music (music.js) plays
+ * through the same sound, and asks here whether a clip is playing. */
 (function () {
   "use strict";
   var HF = window.HF = window.HF || {};
@@ -110,6 +111,10 @@
   HF.audio = {
     play: function (name) { if (enabled && SOUNDS[name]) { try { SOUNDS[name](); } catch (e) { /* ignore */ } } },
     unlock: function () { ac(); },
+    // The sound, if it is on and running; for the music.
+    live: function () { return enabled && ctx && ctx.state === "running" ? ctx : null; },
+    // Is one of your clips playing right now?
+    talking: function () { return !!(clip && !clip.paused && !clip.ended); },
     setEnabled: function (on) { enabled = !!on; if (!enabled) hush(); },
     say: say,
     hush: hush
