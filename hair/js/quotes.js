@@ -1,12 +1,11 @@
-/* Hair Force One: lines the hero blurts out when he fires a chaser.
- * Every line is one of your recordings in the clips folder; there is no
- * computer voice. The first three are Donald Trump quotes with where they
- * came from. The rest are captions taken from each file's name; the ones
- * that may not be Trump himself say "from your clips" in place of his name.
- * The hero says one when he fires a chaser, eats a cheeseburger, a bonus
- * item or a brick pile, picked at random each time, and "win so much"
- * when he clears a stage (see dealer). Settings > Quotes plays them, shows
- * the bubble only, or turns them off.
+/* Hair Force One: the hero's lines, every one of them your recordings in
+ * the clips folder. There is no computer voice and no text on screen: they
+ * are heard, not shown. The text by each id says what the clip is (the
+ * first three are Donald Trump quotes, with where they came from); the rest
+ * are taken from each file's name. The hero says one when he fires a
+ * chaser, eats a cheeseburger, a bonus item or a brick pile, picked at
+ * random each time, and "win so much" when he clears a stage (see dealer).
+ * Settings > Clips turns them on or off.
  */
 (function (factory) {
   var isNode = typeof module === "object" && module.exports && typeof require === "function";
@@ -21,7 +20,7 @@
     { id: "fifth", text: "I could stand in the middle of Fifth Avenue and shoot somebody and I wouldn't lose any voters.", source: "Rally in Sioux Center, Iowa, Jan 2016" },
     { id: "words", text: "I know words. I have the best words.", source: "Rally in South Carolina, Dec 2015" },
 
-    // The rest are captions for your recordings, from each file's name.
+    // The rest are from each file's name.
     { id: "fired", text: "You're fired!" },
     { id: "wrong", text: "Wrong." },
     { id: "fakenews", text: "Fake news! Phony. That's fake news." },
@@ -43,18 +42,18 @@
     { id: "poor", text: "I just don't want a poor person. Does that make sense?" },
     { id: "mother", text: "I'm a huge fan of your mother." },
     { id: "darling", text: "I don't think so, darling." },
-    { id: "bs", text: "Bullshit!", credit: "from your clips" },
-    { id: "scent", text: "A woman that looks like that has to have a special scent.", credit: "from your clips" },
-    { id: "aroused", text: "Reluctantly aroused.", credit: "from your clips" },
-    { id: "toupee", text: "I don't wear a toupee.", credit: "from your clips" },
-    { id: "shoes", text: "I spent a long time making my shoes beautiful.", credit: "from your clips" },
-    { id: "poopoo", text: "I want to go to the toilet and do a poo-poo.", credit: "from your clips" },
-    { id: "kiss", text: "Kiss my robustly healthy ass cheeks until they're raw and bleeding from exhaustion.", credit: "from your clips" },
-    { id: "raccoon", text: "What's the difference between a wet raccoon and Donald Trump's hair?", credit: "from your clips" },
-    { id: "bingbong", text: "Bing bong!", credit: "from your clips" },
-    { id: "bingremix", text: "Bing bong! Bing bong!", credit: "from your clips" },
-    { id: "gabe", text: "(Gabe the dog barks a tune)", act: true, credit: "from your clips" },
-    { id: "cheer", text: "(a cheerleader routine with Obama)", act: true, credit: "from your clips" }
+    { id: "bs", text: "Bullshit!" },
+    { id: "scent", text: "A woman that looks like that has to have a special scent." },
+    { id: "aroused", text: "Reluctantly aroused." },
+    { id: "toupee", text: "I don't wear a toupee." },
+    { id: "shoes", text: "I spent a long time making my shoes beautiful." },
+    { id: "poopoo", text: "I want to go to the toilet and do a poo-poo." },
+    { id: "kiss", text: "Kiss my robustly healthy ass cheeks until they're raw and bleeding from exhaustion." },
+    { id: "raccoon", text: "What's the difference between a wet raccoon and Donald Trump's hair?" },
+    { id: "bingbong", text: "Bing bong!" },
+    { id: "bingremix", text: "Bing bong! Bing bong!" },
+    { id: "gabe", text: "(Gabe the dog barks a tune)" },
+    { id: "cheer", text: "(a cheerleader routine with Obama)" }
   ];
 
   // Your recordings, by line id. gain evens out how loud they are (above 1
@@ -108,19 +107,9 @@
   // Only lines with a recording are dealt: there is no computer voice.
   LIST = LIST.filter(function (q) { return q.clip; });
 
-  // Seconds a line stays up: long enough to read from the couch, and while
-  // a recording is playing, as long as it runs, up to 12 seconds.
-  function showFor(q, voiced) {
-    var words = q.text.split(/\s+/).length;
-    var t = Math.max(3.5, Math.min(8, 2 + words * 0.3));
-    if (voiced && q.clip && q.clip.secs) t = Math.max(t, Math.min(12, q.clip.secs + 0.5));
-    return t;
-  }
-
-  // The line under the bubble: who said it, and where.
-  function credit(q) {
-    if (q.credit) return "\u2014 " + q.credit;
-    return "\u2014 Donald Trump" + (q.source ? ", " + q.source : "");
+  // How long a line plays: its recording's length, a little over.
+  function lasts(q) {
+    return Math.max(1, Math.min(12, ((q.clip && q.clip.secs) || 2) + 0.3));
   }
 
   // Lines kept for one moment alone, and never dealt at any other.
@@ -166,5 +155,5 @@
     };
   }
 
-  return { LIST: LIST, CLIPS: CLIPS, RESERVED: RESERVED, showFor: showFor, credit: credit, picker: picker, dealer: dealer };
+  return { LIST: LIST, CLIPS: CLIPS, RESERVED: RESERVED, lasts: lasts, picker: picker, dealer: dealer };
 });

@@ -622,6 +622,36 @@
 
   // ---------- HUD ----------
 
+  // Xbox face-button colours.
+  var PAD = { a: "#3aa53a", b: "#d8382e", x: "#2f6fdc", y: "#d9a31a" };
+
+  // The directions shown for a controller and for a keyboard.
+  var CONTROLS = {
+    pad: {
+      start: "Press A to start",
+      walls: "Drop a wall: Y up, A down, X left, B right",
+      wallKeys: { up: "Y", left: "X", right: "B", down: "A" },
+      wallColors: PAD,
+      pause: "Menu: pause",
+      bottom: "Stick or D-pad: move     Menu: settings     B: back to games",
+      choose: "A: choose   B: back",
+      change: "A or \u25c0 \u25b6: change   B: back",
+      over: "A: play again     B: title"
+    },
+    keys: {
+      start: "Press Enter to start",
+      walls: "Drop a wall: I up, K down, J left, L right",
+      wallKeys: { up: "I", left: "J", right: "L", down: "K" },
+      wallColors: { up: "#4a5078", left: "#4a5078", right: "#4a5078", down: "#4a5078" },
+      pause: "Esc or P: pause",
+      bottom: "Arrows or WASD: move     P: settings     Esc: back to games",
+      choose: "Enter: choose   Esc: back",
+      change: "Enter or \u2190 \u2192: change   Esc: back",
+      over: "Enter: play again     Esc: title"
+    }
+  };
+  function controls(device) { return CONTROLS[device] || CONTROLS.pad; }
+
   function badge(ctx, label, x, y, color) {
     circle(ctx, x, y, 12, color);
     text(ctx, label, x, y + 5, 14, "#fff", "center", "bold");
@@ -657,9 +687,16 @@
       bricksIcon(ctx, bx, by, 1);
       ctx.globalAlpha = 1;
     }
-    badge(ctx, "A", rx + 10, 124, "#3aa53a");
-    text(ctx, "build a wall", rx + 28, 129, 15, "#fff", "left", "normal");
-    text(ctx, "behind you", rx + 28, 147, 15, "#cfd3ea", "left", "normal");
+    // the four buttons (or keys), laid out as on the pad: each drops a wall
+    // on that side of him
+    var ck = controls(info.device), kk = ck.wallKeys, kc = ck.wallColors;
+    var dx0 = rx + 30, dy0 = 140;
+    badge(ctx, kk.up, dx0, dy0 - 21, kc.y || kc.up);
+    badge(ctx, kk.left, dx0 - 21, dy0, kc.x || kc.left);
+    badge(ctx, kk.right, dx0 + 21, dy0, kc.b || kc.right);
+    badge(ctx, kk.down, dx0, dy0 + 21, kc.a || kc.down);
+    text(ctx, "drop a wall", rx + 66, 136, 15, "#fff", "left", "normal");
+    text(ctx, "that way", rx + 66, 154, 15, "#cfd3ea", "left", "normal");
 
     if (g.bigly > 0) {
       var warn = g.bigly < E.C.BIGLY_WARN;
@@ -679,7 +716,7 @@
       text(ctx, CHASER_INFO[k].name, rx + 30, cy - 2, 13, "#fff");
       text(ctx, CHASER_INFO[k].line, rx + 30, cy + 15, 11, "#a9aecb", "left", "normal");
     });
-    text(ctx, "Menu / B: pause", rx, 520, 13, "#8f95b2", "left", "normal");
+    text(ctx, ck.pause, rx, 520, 13, "#8f95b2", "left", "normal");
   }
 
   // ---------- the play field ----------
@@ -703,17 +740,6 @@
 
     g.walls.forEach(function (w) { builtWall(ctx, w, t); });
 
-    // where a wall would go right now
-    if (g.mode === "play" && g.bricks > 0 && g.walls.length < E.C.MAX_WALLS) {
-      var spot = E.wallSpot(g);
-      if (spot) {
-        ctx.strokeStyle = "rgba(255,140,110,0.45)"; ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 3]);
-        ctx.strokeRect(FX + spot.x * TILE + 3, FY + spot.y * TILE + 3, TILE - 6, TILE - 6);
-        ctx.setLineDash([]);
-      }
-    }
-
     if (g.mode !== "dying" || g.modeT < 0.35) {
       g.chasers.forEach(function (c) { chaser(ctx, c, g, t); });
     }
@@ -735,7 +761,6 @@
       ctx.globalAlpha = 1;
     });
 
-    if (info.quote) quoteBubble(ctx, g, info.quote);
 
     var cx = FX + 25 * TILE / 2;
     if (g.mode === "ready") {
@@ -790,74 +815,6 @@
     var out = lines.map(function (s, k) { return { label: k === 0 ? label : null, indent: k === 0 ? indent : 0, text: s, size: size }; });
     out.cut = cut;
     return out;
-  }
-
-  // ---------- the hero's speech bubble ----------
-
-  function wrapLines(ctx, s, maxW) {
-    var words = s.split(/\s+/), lines = [], line = "";
-    for (var i = 0; i < words.length; i++) {
-      var tryLine = line ? line + " " + words[i] : words[i];
-      if (line && ctx.measureText(tryLine).width > maxW) { lines.push(line); line = words[i]; }
-      else line = tryLine;
-    }
-    if (line) lines.push(line);
-    return lines;
-  }
-
-  // A big comic bubble across the half of the maze the hero is not in, with
-  // its tail pointing at him: the line in quotes, and where it is from.
-  function quoteBubble(ctx, g, quote) {
-    var q = quote.q, p = g.player;
-    var age = quote.total - quote.t;
-    var a = Math.min(1, age / 0.15, quote.t / 0.3);
-    if (a <= 0) return;
-    var W = 556, padX = 22, maxW = W - padX * 2;
-    var size = 21, lines;
-    for (;;) {
-      ctx.font = "bold " + size + "px " + FONT;
-      lines = wrapLines(ctx, q.act ? q.text : "“" + q.text + "”", maxW);
-      if (lines.length <= 4 || size <= 15) break;
-      size -= 2;
-    }
-    var lineH = size * 1.22;
-    var H = 18 + lines.length * lineH + 28;
-    var hx = px(p.x), hy = py(p.y);
-    var midY = FY + 21 * TILE / 2;
-    var below = hy < midY;                       // hero up top: bubble below
-    var bx = FX + (25 * TILE - W) / 2;
-    var by = below ? FY + 21 * TILE - H - 14 : FY + 12;
-    var pop = 0.85 + 0.15 * Math.min(1, age / 0.15);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.translate(bx + W / 2, by + H / 2);
-    ctx.scale(pop, pop);
-    ctx.translate(-(bx + W / 2), -(by + H / 2));
-
-    // the tail, from the bubble's edge toward the hero
-    var tx = Math.max(bx + 40, Math.min(bx + W - 40, hx));
-    var ty = below ? by : by + H;
-    var tipX = tx + (hx - tx) * 0.5;
-    var reach = Math.min(70, Math.abs(hy - ty) * 0.55);
-    var tipY = ty + (below ? -reach : reach);
-    ctx.beginPath();
-    ctx.moveTo(tx - 16, ty); ctx.lineTo(tipX, tipY); ctx.lineTo(tx + 16, ty); ctx.closePath();
-    ctx.fillStyle = "#fffdf4"; ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = "#120a04"; ctx.stroke();
-
-    roundRect(ctx, bx, by, W, H, 22);
-    ctx.fillStyle = "#fffdf4"; ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = "#120a04"; ctx.stroke();
-    // cover the tail's join so it reads as one shape
-    ctx.fillStyle = "#fffdf4";
-    ctx.fillRect(tx - 13, below ? by - 1 : by + H - 3, 26, 4);
-
-    for (var i = 0; i < lines.length; i++) {
-      text(ctx, lines[i], bx + W / 2, by + 14 + size + i * lineH, size, "#120a04", "center", "bold");
-    }
-    var who = HF.quotes && HF.quotes.credit ? HF.quotes.credit(q) : "— Donald Trump, " + q.source;
-    text(ctx, who, bx + W / 2, by + H - 12, 14, "#7a4a12", "center", "bold");
-    ctx.restore();
   }
 
   function banner(ctx, x, y, title, tip, th) {
@@ -924,12 +881,13 @@
     text(ctx, "Grab the gold. Dodge the paperwork.", cx, 220, 20, "#e8ebff", "center", "normal");
 
     if (!info.menuOpen) {
-      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, "Press A to start", cx, 282, 32, "#fff");
+      var cc = controls(info.device);
+      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, cc.start, cx, 282, 32, "#fff");
       text(ctx, "HIGH SCORE " + pad(info.hi || 0, 6), cx, 318, 20, "#ffd447", "center", "bold", MONO);
       // how to play
       var y = 350, ix = 562;
       burger(ctx, ix, y - 6, t); text(ctx, "Cheeseburger: go BIGLY and fire them all", ix + 20, y, 16, "#fff", "left", "normal");
-      bricksIcon(ctx, ix, y + 22, 1); text(ctx, "A: drop a brick wall behind you", ix + 20, y + 26, 16, "#fff", "left", "normal");
+      bricksIcon(ctx, ix, y + 22, 1); text(ctx, cc.walls, ix + 20, y + 26, 16, "#fff", "left", "normal");
       coin(ctx, ix, y + 46); text(ctx, "Pick up every gold coin to clear a stage", ix + 20, y + 52, 16, "#fff", "left", "normal");
       // the latest update
       newsLines(ctx, info.news, NEWS_W).forEach(function (ln, i) {
@@ -937,12 +895,15 @@
         if (ln.label) text(ctx, ln.label, ix - 8, ly, ln.size, "#ffd447", "left", "bold");
         text(ctx, ln.text, ix - 8 + ln.indent, ly, ln.size, "#e8ebff", "left", "normal");
       });
-      text(ctx, "Menu: settings     B: back to games", 480, 512, 18, "#c9cde6", "center", "normal");
-      text(ctx, "Controller not responding? Hold the Menu button and pick “Use game controls”.", 480, 532, 13, "#8a8fae", "center", "normal");
+      text(ctx, cc.bottom, 480, 512, 18, "#c9cde6", "center", "normal");
+      var foot = info.xbox ? "Controller not responding? Hold the Menu button and pick “Use game controls”."
+        : info.device === "keys" ? "Got an Xbox controller? Plug it in and press any button to play with it."
+        : "The keyboard works too: arrows to move, I J K L to drop a wall.";
+      text(ctx, foot, 480, 532, 13, "#8a8fae", "center", "normal");
     }
   }
 
-  function menu(ctx, m) {
+  function menu(ctx, m, device) {
     ctx.fillStyle = "rgba(0,0,0,0.66)";
     ctx.fillRect(0, 0, 960, 540);
     var w = 480, rowH = m.rows.length > 7 ? 46 : 52, h = 110 + m.rows.length * rowH;
@@ -960,7 +921,8 @@
       text(ctx, r.label, x + 36, mid, 22, sel ? "#fff" : "#c9cde6");
       if (r.value != null) text(ctx, "◀ " + r.value + " ▶", x + w - 36, mid, 22, sel ? "#ffd447" : "#c9cde6", "right");
     });
-    text(ctx, m.hint || "A: choose   B: back", 480, y + h - 14, 16, "#8a8fae", "center", "normal");
+    var mc = controls(device);
+    text(ctx, m.hint || (m.kind === "settings" ? mc.change : mc.choose), 480, y + h - 14, 16, "#8a8fae", "center", "normal");
   }
 
   function gameOver(ctx, info) {
@@ -970,12 +932,12 @@
     text(ctx, "SCORE " + pad(info.score, 6), 480, 260, 30, "#fff", "center", "bold", MONO);
     if (info.newHigh) outlined(ctx, "NEW HIGH SCORE!", 480, 306, 30, "#ffd447");
     else text(ctx, "HIGH " + pad(info.hi, 6), 480, 300, 24, "#ffd447", "center", "bold", MONO);
-    text(ctx, "A: play again     B: title", 480, 400, 24, "#c9cde6", "center");
+    text(ctx, controls(info.device).over, 480, 400, 24, "#c9cde6", "center");
   }
 
   HF.render = {
     TILE: TILE, FX: FX, FY: FY, THEMES: THEMES,
-    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art, HERO_BOX: HERO_BOX,
+    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art, HERO_BOX: HERO_BOX, CONTROLS: CONTROLS,
     newsLines: newsLines, NEWS_W: NEWS_W
   };
 })();

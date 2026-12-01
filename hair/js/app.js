@@ -27,12 +27,14 @@
   if (settings.lives !== 3 && settings.lives !== 5) settings.lives = 3;
   if (typeof settings.sound !== "boolean") settings.sound = true;
   if (typeof settings.music !== "boolean") settings.music = true;
-  // Quotes: On plays your recording with the bubble, Text only shows the
-  // bubble with no sound, Off shows nothing. (Saved "voice" from before
-  // the computer voice went is On.)
-  var QUOTE_MODES = ["on", "text", "off"];
-  var QUOTE_LABELS = { on: "On", text: "Text only", off: "Off" };
+  // Clips (saved as "quotes"): On plays your recordings, Off keeps them
+  // quiet. They are sound only, with no text on screen. (A saved "voice"
+  // from before the computer voice went is On; a saved "Text only", which
+  // asked for no sound, is Off.)
+  var QUOTE_MODES = ["on", "off"];
+  var QUOTE_LABELS = { on: "On", off: "Off" };
   if (settings.quotes === "voice") settings.quotes = "on";
+  if (settings.quotes === "text") settings.quotes = "off";
   if (QUOTE_MODES.indexOf(settings.quotes) < 0) settings.quotes = "on";
   A.setEnabled(settings.sound);
   var nextLine = Q.dealer();
@@ -47,7 +49,7 @@
     hi: Number(load("hf:hi", 0)) || 0,
     newHigh: false,
     popups: [],
-    quote: null,         // the line in the hero's speech bubble
+    quote: null,         // the clip playing now (heard, not shown)
     intro: null,         // the fanfare owed at the start of this stage
     acc: 0,
     last: null,
@@ -65,7 +67,7 @@
       { id: "lives", label: "Lives", value: String(settings.lives) },
       { id: "sound", label: "Sound", value: settings.sound ? "On" : "Off" },
       { id: "music", label: "Music", value: settings.music ? "On" : "Off" },
-      { id: "quotes", label: "Quotes", value: QUOTE_LABELS[settings.quotes] }
+      { id: "quotes", label: "Clips", value: QUOTE_LABELS[settings.quotes] }
     ];
   }
 
@@ -87,7 +89,7 @@
     } else {
       m.title = "SETTINGS";
       m.rows = settingRows().concat([{ id: "back", label: "Back" }]);
-      m.hint = "A: change   B: back";
+      m.hint = null;                     // the controls for this pad or keyboard
     }
     if (m.index >= m.rows.length) m.index = m.rows.length - 1;
   }
@@ -106,8 +108,7 @@
     } else if (id === "quotes") {
       var q = QUOTE_MODES.indexOf(settings.quotes);
       settings.quotes = QUOTE_MODES[(q + dir + QUOTE_MODES.length) % QUOTE_MODES.length];
-      if (settings.quotes !== "on") A.hush();
-      if (settings.quotes === "off") ui.quote = null;
+      if (settings.quotes === "off") { A.hush(); ui.quote = null; }
     } else return false;
     save("hf:settings", settings);
     refreshMenu();
@@ -220,31 +221,28 @@
   }
 
   // When he fires a chaser, eats anything but a plain coin, or clears a
-  // stage, the hero blurts out one of the lines in quotes.js: shown in his
-  // speech bubble, with your recording playing unless Quotes is set to Text
-  // only or Sound is off. A new line cuts off the one before, so two never
-  // play at once.
+  // stage, the hero blurts out one of your recordings (see quotes.js):
+  // sound only, nothing on screen, and nothing while Clips or Sound is
+  // off. A new one cuts off the one before, so two never play at once.
   function blurt(moment, kind) {
-    if (settings.quotes === "off") return;
+    if (settings.quotes === "off" || settings.sound === false) return;
     var q = nextLine(moment, kind);
-    var voiced = settings.quotes === "on" && settings.sound !== false;
-    var t = Q.showFor(q, voiced);
-    ui.quote = { q: q, t: t, total: t };
-    if (settings.quotes === "on") A.say(q);
+    ui.quote = { q: q, t: Q.lasts(q) };
+    A.say(q);
   }
 
   function updateGame(inp, dt) {
     var g = ui.game;
-    if (inp.pressed.menu || inp.pressed.b || inp.pressed.y) { pause(); return; }
-    var build = inp.pressed.a || inp.pressed.x;
+    if (inp.pressed.menu || inp.pressed.esc) { pause(); return; }
+    var wall = inp.pressed.wall;          // Y up, A down, X left, B right
     ui.acc = Math.min(ui.acc + dt, STEP * 6);
     while (ui.acc >= STEP) {
       ui.acc -= STEP;
       E.step(g, {
         left: inp.held.left, right: inp.held.right, up: inp.held.up, down: inp.held.down,
-        build: build
+        wall: wall
       }, STEP);
-      build = false;
+      wall = null;
     }
     events(g);
     if (g.mode !== "ready") ui.intro = null;
@@ -276,14 +274,15 @@
 
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
-    var info = { hi: ui.hi, popups: ui.popups, quote: ui.quote, menuOpen: !!ui.menu, news: HF.NEWS };
+    var info = { hi: ui.hi, popups: ui.popups, menuOpen: !!ui.menu, news: HF.NEWS,
+      device: input.device(), xbox: input.onXbox };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
     } else {
       R.frame(ctx, ui.game, info, ui.t);
-      if (ui.screen === "over") R.gameOver(ctx, { score: ui.game.score, hi: ui.hi, newHigh: ui.newHigh });
+      if (ui.screen === "over") R.gameOver(ctx, { score: ui.game.score, hi: ui.hi, newHigh: ui.newHigh, device: info.device });
     }
-    if (ui.menu) R.menu(ctx, ui.menu);
+    if (ui.menu) R.menu(ctx, ui.menu, info.device);
   }
 
   function frame(nowMs) {
@@ -291,7 +290,7 @@
     ui.last = nowMs;
     ui.t += dt;
     var inp = input.poll(nowMs);
-    if (inp.pressed.a || inp.pressed.x) A.unlock();
+    if (inp.pressed.a || inp.pressed.b || inp.pressed.x || inp.pressed.y) A.unlock();
     update(inp, dt);
     playMusic();
     draw();
@@ -334,7 +333,7 @@
   });
 
   HF.app = {
-    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music,
+    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music, input: input,
     leave: function () { leave(); }
   };
 

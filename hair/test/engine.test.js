@@ -174,12 +174,15 @@ test("the hero and the chasers stay on the grid and out of walls", () => {
       for (let i = 0; i < 60 * 40; i++) {
         if (i % 20 === 0) {
           const k = ["up", "down", "left", "right"][Math.floor(r() * 4)];
-          input = { [k]: true, build: r() < 0.08 };
-        } else input.build = false;
+          input = { [k]: true, wall: r() < 0.3 ? ["up", "down", "left", "right"][Math.floor(r() * 4)] : null };
+        } else input.wall = null;
         E.step(g, input, DT);
         const p = g.player, m = g.maze;
         assert.ok(onLine(p.x) || onLine(p.y), `hero off the grid at ${p.x},${p.y}`);
         assert.equal(at(m, Math.round(p.x), Math.round(p.y)), "path", `hero in a wall at ${p.x},${p.y}`);
+        for (const w of g.walls) {
+          assert.ok(Math.abs(p.x - w.x) + Math.abs(p.y - w.y) > 0.5, `hero walked into a dropped wall at ${w.x},${w.y}`);
+        }
         for (const c of g.chasers) {
           assert.ok(onLine(c.x) || onLine(c.y), `${c.kind} off the grid at ${c.x},${c.y}`);
           assert.notEqual(at(m, Math.round(c.x), Math.round(c.y)), "wall", `${c.kind} in a wall`);
@@ -415,18 +418,18 @@ test("BIGLY runs out and the chasers turn back", () => {
 
 // ---------- walls ----------
 
-test("A builds a wall behind the hero that blocks chasers, then crumbles", () => {
+test("a face button drops a wall on that side of the hero; it blocks chasers, then crumbles", () => {
   const g = newGame();
   play(g);
   parkChasers(g);
   const start = g.maze.start;
   run(g, { left: true }, 0.25);
   const bricks = g.bricks;
-  assert.ok(E.buildWall(g));
+  const hx = Math.round(g.player.x);
+  assert.ok(E.buildWall(g, "right"));
   assert.equal(g.bricks, bricks - 1);
   const w = g.walls[0];
-  assert.equal(w.y, start.y);
-  assert.ok(w.x > g.player.x, "behind the hero");
+  assert.deepEqual([w.x, w.y], [hx + 1, start.y], "B drops it on the tile to his right");
   assert.equal(E.heroOpen(g, w.x, w.y), false);
   assert.equal(E.chaserOpen(g, { state: "chase" }, w.x, w.y), false);
   assert.equal(E.chaserOpen(g, { state: "flee" }, w.x, w.y), false);
@@ -441,17 +444,59 @@ test("A builds a wall behind the hero that blocks chasers, then crumbles", () =>
   assert.equal(events(g, "crumble").length, 1);
 });
 
+test("each button drops on its own side, and only onto open floor", () => {
+  for (let stage = 0; stage < 4; stage++) {
+    const g = newGame({ stage });
+    play(g);
+    parkChasers(g);
+    const p = g.player, x = Math.round(p.x), y = Math.round(p.y);
+    const sides = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    let built = 0, refused = 0;
+    for (const [dir, [dx, dy]] of Object.entries(sides)) {
+      g.walls = []; g.bricks = 6; g.events.length = 0;
+      const open = at(g.maze, x + dx, y + dy) === "path" && !g.maze.elevator[(y + dy) * g.maze.W + x + dx] &&
+        !(g.maze.exit && g.maze.exit.x === x + dx && g.maze.exit.y === y + dy);
+      const ok = E.buildWall(g, dir);
+      assert.equal(ok, open, `stage ${stage}: ${dir} from ${x},${y}`);
+      if (ok) { assert.deepEqual([g.walls[0].x, g.walls[0].y], [x + dx, y + dy]); built++; }
+      else { assert.equal(g.walls.length, 0); assert.equal(events(g, "no-build").length, 1); refused++; }
+    }
+    assert.ok(built > 0 && refused > 0, `stage ${stage} start has open and closed sides`);
+  }
+});
+
+test("a wall dropped right in front of the hero stops him; he never walks into it", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  const start = g.maze.start;
+  run(g, { left: true }, 0.05);            // just set off to the left
+  assert.ok(g.player.x < start.x && g.player.x > start.x - 0.45);
+  assert.ok(E.buildWall(g, "left"));
+  const w = g.walls[0];
+  assert.deepEqual([w.x, w.y], [start.x - 1, start.y]);
+  const x0 = g.player.x;
+  for (let i = 0; i < 60; i++) {
+    E.step(g, { left: true }, DT);
+    assert.ok(g.player.x >= x0 - 1e-9, "on toward the wall, at " + g.player.x);
+  }
+  assert.equal(g.player.x, start.x, "back on the tile he left");
+  assert.equal(g.player.dx, 0, "and standing still");
+  run(g, { right: true }, 0.3);
+  assert.ok(g.player.x > start.x, "and free to go another way");
+});
+
 test("no more than two walls at once, and none without bricks", () => {
   const g = newGame();
   play(g);
   parkChasers(g);
   g.bricks = 6;
   run(g, { left: true }, 0.25);
-  assert.ok(E.buildWall(g));
+  assert.ok(E.buildWall(g, "right"));
   run(g, { left: true }, 0.4);
-  assert.ok(E.buildWall(g));
+  assert.ok(E.buildWall(g, "right"));
   run(g, { left: true }, 0.4);
-  assert.equal(E.buildWall(g), false);
+  assert.equal(E.buildWall(g, "right"), false);
   assert.equal(g.walls.length, 2);
   assert.equal(g.bricks, 4);
 
@@ -460,7 +505,7 @@ test("no more than two walls at once, and none without bricks", () => {
   parkChasers(h);
   h.bricks = 0;
   run(h, { left: true }, 0.25);
-  assert.equal(E.buildWall(h), false);
+  assert.equal(E.buildWall(h, "right"), false);
   assert.equal(events(h, "no-build").length, 1);
 });
 
@@ -469,12 +514,12 @@ test("a wall never lands on a chaser", () => {
   play(g);
   parkChasers(g);
   run(g, { left: true }, 0.25);
-  const spot = E.wallSpot(g);
+  const spot = E.wallSpot(g, "right");
   assert.ok(spot);
   const c = g.chasers[1];
   c.state = "chase"; c.x = spot.x; c.y = spot.y;
-  const again = E.wallSpot(g);
-  assert.ok(!again || again.x !== spot.x || again.y !== spot.y);
+  assert.equal(E.wallSpot(g, "right"), null);
+  assert.equal(E.buildWall(g, "right"), false);
 });
 
 test("a chaser heading into a new wall turns back", () => {
@@ -482,10 +527,10 @@ test("a chaser heading into a new wall turns back", () => {
   play(g);
   parkChasers(g);
   run(g, { left: true }, 0.25);
-  const spot = E.wallSpot(g);
+  const spot = E.wallSpot(g, "right");
   const c = g.chasers[0];
   c.state = "chase"; c.x = spot.x + 0.9; c.y = spot.y; c.dx = -1; c.dy = 0;
-  assert.ok(E.buildWall(g));
+  assert.ok(E.buildWall(g, "right"));
   E.step(g, {}, DT);
   assert.equal(c.dx, 1, "reversed");
 });
@@ -531,7 +576,7 @@ test("building a wall makes a noise", () => {
   parkChasers(g);
   run(g, { left: true }, 0.25);
   g.noise = null;
-  E.buildWall(g);
+  E.buildWall(g, "right");
   assert.ok(g.noise);
   assert.deepEqual([g.noise.x, g.noise.y], [g.walls[0].x, g.walls[0].y]);
 });
@@ -630,8 +675,8 @@ test("the same seed and the same moves play out the same way", () => {
     const r = rng(99);
     let input = {};
     for (let i = 0; i < 60 * 30; i++) {
-      if (i % 15 === 0) input = { [["up", "down", "left", "right"][Math.floor(r() * 4)]]: true, build: r() < 0.1 };
-      else input.build = false;
+      if (i % 15 === 0) input = { [["up", "down", "left", "right"][Math.floor(r() * 4)]]: true, wall: r() < 0.3 ? ["up", "down", "left", "right"][Math.floor(r() * 4)] : null };
+      else input.wall = null;
       E.step(g, input, DT);
     }
     return JSON.stringify({ s: g.score, l: g.lives, m: g.mode, p: g.player, c: g.chasers, w: g.walls, n: g.coinsLeft });

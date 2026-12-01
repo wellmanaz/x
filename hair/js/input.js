@@ -1,11 +1,18 @@
 /* Hair Force One: controller and keyboard input.
  * Xbox controller through the Gamepad API (standard mapping):
- *   A (0) build a wall / choose, B (1) back, X (2) build, Y (3) pause,
- *   Menu (9) pause on a short press (a long press is Edge's own menu),
+ *   In menus A (0) chooses and B (1) goes back. In the maze the face
+ *   buttons drop a brick wall on that side of the hero: Y (3) up, A (0)
+ *   down, X (2) left, B (1) right (see pressed.wall).
+ *   Menu (9) pauses on a short press (a long press is Edge's own menu).
  *   D-pad (12-15) or left stick to run the maze. View (8) is left alone.
- * Keyboard: arrows / WASD, Space Z Enter = A, Esc Backspace = B, P = Menu.
+ * Keyboard: arrows / WASD to move, Space Z Enter = A, X = X, Esc Backspace
+ * = B in menus, P = Menu. In the maze I J K L drop a wall up, left, down,
+ * right, Space Z Enter and X drop one down and left, and Esc pauses.
  * Edge can also send "Gamepad..." key names; those are ignored while the
  * Gamepad API is already delivering the same pad.
+ * device() says which to show directions for: "pad" on an Xbox (its
+ * browser says Xbox in its user agent) or once a controller is used on a
+ * PC, "keys" on a PC until then, and again whenever a key is pressed.
  * Edge on Xbox steers its own cursor with the pad unless a page asks for
  * the pad itself (navigator.gamepadInputEmulation = "gamepad"). The game
  * asks as the page loads and again as each game starts; browsers that do
@@ -29,8 +36,15 @@
     x: "x", X: "x", GamepadX: "x",
     Escape: "b", Backspace: "b", GamepadB: "b",
     p: "menu", P: "menu", GamepadMenu: "menu",
-    GamepadY: "y"
+    GamepadY: "y",
+    i: "wallup", I: "wallup", k: "walldown", K: "walldown",
+    j: "wallleft", J: "wallleft", l: "wallright", L: "wallright"
   };
+  // The side each face button drops a wall on, in the maze.
+  var WALL_OF = { y: "up", a: "down", x: "left", b: "right" };
+  // Keyboard keys that mean B in menus but pause in the maze, rather than
+  // dropping a wall to the right.
+  var ESC_KEYS = { Escape: true, Backspace: true };
   var DIRS = ["left", "right", "up", "down"];
 
   function create(win) {
@@ -41,6 +55,8 @@
     var lastPadActivity = -Infinity;
     var repeat = { dir: null, next: 0 };
     var clickQueued = false;
+    var onXbox = /xbox/i.test((nav && nav.userAgent) || "");
+    var device = onXbox ? "pad" : "keys";
 
     function now() { return win.performance && win.performance.now ? win.performance.now() : Date.now(); }
 
@@ -59,6 +75,8 @@
       if (!k) return;
       e.preventDefault();
       if (padIsTalking(e.key)) return;
+      if (e.key.indexOf("Gamepad") !== 0) device = "keys";
+      if (ESC_KEYS[e.key]) k = "esc";
       if (!e.repeat) keyPressed[k] = true;
       keyHeld[k] = true;
     });
@@ -66,9 +84,11 @@
       var k = KEYS[e.key];
       if (!k) return;
       e.preventDefault();
+      if (ESC_KEYS[e.key]) k = "esc";
       keyHeld[k] = false;
     });
     win.addEventListener("blur", function () { keyHeld = {}; });
+    win.addEventListener("gamepadconnected", function () { device = "pad"; });
 
     function readPad(gp) {
       var b = gp.buttons || [], ax = gp.axes || [];
@@ -99,10 +119,10 @@
     function poll(frameTime) {
       var t = frameTime != null ? frameTime : now();
       var held = { left: !!keyHeld.left, right: !!keyHeld.right, up: !!keyHeld.up, down: !!keyHeld.down };
-      var pressed = { a: false, b: false, x: false, y: false, menu: false, left: false, right: false, up: false, down: false };
+      var pressed = { a: false, b: false, x: false, y: false, menu: false, esc: false, wall: null,
+        left: false, right: false, up: false, down: false };
       for (var k in keyPressed) if (keyPressed[k]) pressed[k] = true;
       keyPressed = {};
-      if (clickQueued) { pressed.a = true; clickQueued = false; }
 
       var list = nav.getGamepads ? nav.getGamepads() : [];
       var seen = {};
@@ -117,7 +137,7 @@
           for (var bk in cur) if (cur[bk]) st.blocked[bk] = true;
           continue;
         }
-        if (anyDown(cur)) lastPadActivity = now();
+        if (anyDown(cur)) { lastPadActivity = now(); device = "pad"; }
         for (var name in cur) {
           if (!cur[name]) st.blocked[name] = false;
           if (st.blocked[name]) cur[name] = false;
@@ -136,6 +156,14 @@
       }
       for (var idx in pads) if (!seen[idx]) delete pads[idx];
 
+      // A wall drop, in the maze: a face button (Y up, A down, X left,
+      // B right) or I J K L. Esc is B in menus but never a wall.
+      ["up", "down", "left", "right"].forEach(function (d) { if (pressed["wall" + d] && !pressed.wall) pressed.wall = d; });
+      ["y", "a", "x", "b"].forEach(function (n) { if (pressed[n] && !pressed.wall) pressed.wall = WALL_OF[n]; });
+      if (pressed.esc) pressed.b = true;
+      // A click or tap is A in menus, but drops no wall.
+      if (clickQueued) { pressed.a = true; clickQueued = false; }
+
       // Menu navigation repeats while a direction is held.
       var dir = null;
       DIRS.forEach(function (d) { if (held[d] && !dir) dir = d; });
@@ -150,7 +178,9 @@
       poll: poll,
       forget: forget,
       claim: claim,
-      click: function () { clickQueued = true; }
+      click: function () { clickQueued = true; },
+      device: function () { return device; },
+      onXbox: onXbox
     };
   }
 

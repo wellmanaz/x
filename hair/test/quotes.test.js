@@ -16,16 +16,12 @@ test("every line has an id, its words and who said it", () => {
     ids.add(q.id);
     assert.ok(q.text.length >= 5 && q.text.length < 180, q.id + " text length " + q.text.length);
     if (q.source) assert.ok(q.source.length > 4 && q.source.length < 60, q.id + " source length " + q.source.length);
-    const by = Q.credit(q);
-    assert.ok(by.startsWith("— ") && by.length < 70, q.id + " credit " + by);
   }
   assert.ok(Q.LIST.length >= 12, "enough lines to go round");
 });
 
-test("the quotes keep their sources; captions that may not be Trump don't say they are", () => {
-  assert.equal(Q.credit(Q.LIST.find((q) => q.id === "grab")), "— Donald Trump, Access Hollywood tape, recorded 2005");
-  assert.equal(Q.credit(Q.LIST.find((q) => q.id === "fired")), "— Donald Trump");
-  assert.equal(Q.credit(Q.LIST.find((q) => q.id === "gabe")), "— from your clips");
+test("the three Trump quotes keep where they came from", () => {
+  for (const id of ["grab", "fifth", "words"]) assert.ok(Q.LIST.find((q) => q.id === id).source, id + " has its source");
 });
 
 test("every recording in the clips folder is used once, and every clip is there", () => {
@@ -49,13 +45,11 @@ test("every line has a recording: nothing is left to a computer voice", () => {
   assert.ok(!Object.values(Q.CLIPS).some((c) => /lip-reading/.test(c.src)), "no lip-reading clips");
 });
 
-test("each line stays up long enough to read, and not forever", () => {
+test("a line counts as playing for as long as its recording runs, and not forever", () => {
   Q.LIST.forEach((q) => {
-    const t = Q.showFor(q);
-    assert.ok(t >= 3.5 && t <= 8, q.id + " " + t);
-    const v = Q.showFor(q, true);
-    assert.ok(v >= t && v <= 12, q.id + " voiced " + v);
-    if (q.clip && q.clip.secs + 0.5 <= 12) assert.ok(v >= q.clip.secs, q.id + " bubble outlasts its clip");
+    const t = Q.lasts(q);
+    assert.ok(t >= 1 && t <= 12, q.id + " " + t);
+    if (q.clip.secs <= 11.5) assert.ok(t >= q.clip.secs, q.id + " ends before its clip");
   });
 });
 

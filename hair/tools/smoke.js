@@ -166,8 +166,27 @@ function makePad() {
     }
     return realDraw(img, ...rest);
   };
+  // Dashed lines drawn (the old wall-spot box that followed the hero was one).
+  const realDash = gctx.setLineDash.bind(gctx);
+  let dashes = 0;
+  gctx.setLineDash = function (seg) { if (seg && seg.length) dashes++; return realDash(seg); };
+  // Directions for whoever is playing: a PC with no controller gets the
+  // keyboard's, a controller (or an Xbox) gets the pad's.
+  const said2 = [];
+  const realFill = gctx.fillText.bind(gctx), realStroke2 = gctx.strokeText.bind(gctx);
+  gctx.fillText = (str, ...r) => { said2.push(String(str)); return realFill(str, ...r); };
+  gctx.strokeText = (str, ...r) => { said2.push(String(str)); return realStroke2(str, ...r); };
   frames(100);   // let the little hero slide along the coins a way
   shot("01-title");
+  check("on a PC with no controller the title gives keyboard directions", app.input.device() === "keys" &&
+    said2.includes("Press Enter to start") && said2.includes("Drop a wall: I up, K down, J left, L right") &&
+    said2.some((x) => /Arrows or WASD: move/.test(x)) && said2.some((x) => /Plug it in/.test(x)) &&
+    !said2.some((x) => /Use game controls/.test(x)));
+  gctx.fillText = realFill; gctx.strokeText = realStroke2;
+  const fakeWin = (ua) => ({ navigator: { userAgent: ua, getGamepads: () => [] }, addEventListener() {}, performance: { now: () => 0 } });
+  check("Edge on an Xbox gets controller directions from the start",
+    w.HF.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "pad" &&
+    w.HF.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "keys");
   const newsCtx = w.document.getElementById("game").getContext("2d");
   const news = w.HF.render.newsLines(newsCtx, w.HF.NEWS, w.HF.render.NEWS_W);
   check("the title shows the latest update, whole, in two lines at most, at full size", news.length >= 1 && news.length <= 2 &&
@@ -180,6 +199,7 @@ function makePad() {
   padOn = true;
   frames(5);
   check("a held A from the launcher does not start a game", ui.screen === "title");
+  check("once the controller is used, the directions switch to it", app.input.device() === "pad");
   pad.set(0, false);
   frames(2);
   w.navigator.gamepadInputEmulation = "mouse";   // as if Edge had taken it back
@@ -204,14 +224,37 @@ function makePad() {
   pad.axes[0] = 0.9; frames(20); pad.axes[0] = 0; frames(1);
   check("left stick turns round", g.player.dx === 1);
   check("and the picture turns with him", heroDraws.facing === 1);
+  check("no dashed box follows him round the maze", dashes === 0, dashes + " dashed outlines");
   const yBefore = g.player.y, xBefore = g.player.x;
   pad.axes[0] = 0.2; pad.axes[1] = 0.2; frames(3); pad.axes[0] = 0; pad.axes[1] = 0;
   check("small stick drift changes nothing", g.player.dx === 1 && g.player.y === yBefore && g.player.x >= xBefore);
   frames(30);
-  const bricks = g.bricks;
-  tap(0);
-  check("A builds a wall behind the hero", g.walls.length === 1 && g.bricks === bricks - 1,
-    "walls " + g.walls.length + " bricks " + g.bricks);
+  // The face buttons drop a wall on that side of him: Y up, A down, X left,
+  // B right, only onto open floor.
+  function standStill(gg) {
+    const hx = Math.round(gg.player.x), hy = Math.round(gg.player.y);
+    Object.assign(gg.player, { x: hx, y: hy, cx: hx, cy: hy, dx: 0, dy: 0, want: null });
+    return [hx, hy];
+  }
+  const [hx, hy] = standStill(g);
+  g.bricks = 6;
+  const sides = { 3: "up", 0: "down", 2: "left", 1: "right" };
+  const step1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const tried = [];
+  for (const btn of [2, 3, 0, 1]) {
+    if (g.walls.length >= E.C.MAX_WALLS) break;
+    const dir = sides[btn], d = step1[dir];
+    const room = E.wallSpot(g, dir);
+    const n = g.walls.length;
+    tap(btn);
+    const w2 = g.walls[g.walls.length - 1];
+    const ok = room ? g.walls.length === n + 1 && w2.x === hx + d[0] && w2.y === hy + d[1] : g.walls.length === n;
+    tried.push(dir + (room ? ":built" : ":no room") + (ok ? "" : ":WRONG"));
+    if (!ok) break;
+  }
+  check("each face button drops a wall on its own side, only where there is room", ui.screen === "game" &&
+    tried.length >= 2 && tried.every((t) => !/WRONG/.test(t)) && tried.some((t) => /built/.test(t)), tried.join(" "));
+  check("and none of them pause the game any more", ui.screen === "game");
   frames(20);
   shot("03-play");
 
@@ -227,8 +270,8 @@ function makePad() {
   check("the game is frozen while paused", g.t === t0);
   tap(1);
   check("B resumes", ui.screen === "game" && !ui.menu);
-  tap(1);
-  check("B in play pauses (it never leaves the game)", ui.screen === "pause");
+  tap(9);
+  check("Menu pauses again", ui.screen === "pause");
   for (let i = 0; i < 3; i++) tap(13);
   const row = ui.menu.rows[ui.menu.index];
   check("D-pad moves down the menu", row.id === "sound", row.id);
@@ -244,17 +287,16 @@ function makePad() {
     JSON.parse(w.localStorage.getItem("hf:settings")).music === false);
   tap(1); frames(10);
   check("and the game plays on without it", ui.screen === "game" && tune() === null);
-  tap(1);
+  tap(9);
   for (let i = 0; i < 4; i++) tap(13);
   tap(0);
   check("back on", app.settings.music === true && ui.menu.rows[ui.menu.index].value === "On");
   tap(13);
-  check("next row down is Quotes", ui.menu.rows[ui.menu.index].id === "quotes");
+  check("next row down is Clips, just On or Off", ui.menu.rows[ui.menu.index].id === "quotes" &&
+    ui.menu.rows[ui.menu.index].label === "Clips" && ui.menu.rows[ui.menu.index].value === "On");
   tap(0);
-  check("A sets Quotes to Text only, saved", app.settings.quotes === "text" &&
-    JSON.parse(w.localStorage.getItem("hf:settings")).quotes === "text");
-  tap(0);
-  check("then Off", app.settings.quotes === "off");
+  check("A turns Clips off, saved", app.settings.quotes === "off" && ui.menu.rows[ui.menu.index].value === "Off" &&
+    JSON.parse(w.localStorage.getItem("hf:settings")).quotes === "off");
   tap(0);
   check("then back to On", app.settings.quotes === "on" && ui.menu.rows[ui.menu.index].value === "On");
   tap(12); tap(12); tap(12); tap(12);
@@ -291,8 +333,25 @@ function makePad() {
   const kx = ui.game.player.x;
   key("ArrowRight"); frames(30); key("ArrowRight", "keyup"); frames(1);
   check("arrow keys run", ui.game.player.x > kx + 1);
+  {
+    const seen = [];
+    const rf = gctx.fillText.bind(gctx);
+    gctx.fillText = (str, ...r) => { seen.push(String(str)); return rf(str, ...r); };
+    frames(1);
+    gctx.fillText = rf;
+    check("playing on the keyboard, the side panel shows its keys", app.input.device() === "keys" &&
+      ["I", "J", "K", "L", "Esc or P: pause"].every((k) => seen.includes(k)) && !seen.includes("Y"));
+    shot("03b-keyboard");
+  }
+  const [kxx, kyy] = standStill(ui.game);
+  ui.game.bricks = 6; ui.game.walls = [];
+  const jRoom = E.wallSpot(ui.game, "left");
+  key("j"); frames(2); key("j", "keyup");
+  check("J drops a wall to his left from the keyboard", jRoom ? ui.game.walls.length === 1 &&
+    ui.game.walls[0].x === kxx - 1 && ui.game.walls[0].y === kyy : ui.game.walls.length === 0);
+  const nWalls = ui.game.walls.length;
   key("Escape"); frames(2);
-  check("Esc pauses", ui.screen === "pause");
+  check("Esc pauses, and drops no wall", ui.screen === "pause" && ui.game.walls.length === nWalls);
   key("Escape"); frames(2);
   check("Esc resumes", ui.screen === "game");
   padOn = true;
@@ -316,7 +375,7 @@ function makePad() {
   check("and the music switches to its cheeseburger loop", tune() === "bigly");
   check("the hero grows and glows gold", heroDraws.glow > 0 && heroDraws.w > 110, JSON.stringify(heroDraws));
   check("sinking under the clip", app.music.state().ducked === true);
-  check("and plays one of your clips at random, with its bubble", played.length === 1 && !!ui.quote &&
+  check("and plays one of your clips at random", played.length === 1 && !!ui.quote &&
     ui.quote.q.id !== "winning" && played[0].src === ui.quote.q.clip.src, ui.quote && ui.quote.q.id);
   const base = played.length;
   const runner = gb.chasers.find((c) => c.state === "flee");
@@ -332,7 +391,7 @@ function makePad() {
   const first = ui.quote.q;
   // Line a chaser up on the hero, scared, so the next step fires it.
   function fireOne(skip) {
-    const c = gb.chasers.find((k) => k !== skip && k.state !== "fired");
+    const c = gb.chasers.find((k) => k !== skip && k.state !== "fired") || gb.chasers.find((k) => k !== skip);
     c.state = "flee"; c.x = gb.player.x; c.y = gb.player.y; c.dx = 0; c.dy = 0;
     frames(2);
     return c;
@@ -342,22 +401,32 @@ function makePad() {
   check("and stops the one before", played.every((a, i) => a.paused || i === played.length - 1 && ui.quote.q.clip));
   gb.invincible = true; // nobody catches the hero while the line is read
   frames(Math.ceil(ui.quote.t * 60) + 2);
-  check("the bubble goes once it has been read", !ui.quote);
+  check("it counts as done once the clip has played", !ui.quote);
 
-  // Quotes: Text only shows the bubble but says nothing; Off shows nothing.
-  app.settings.quotes = "text";
-  let before = voiced();
-  fireOne(runner);
-  check("Text only: a line in the bubble, no voice", !!ui.quote && voiced() === before);
+  // Clips are heard, not shown: no words of the line are drawn.
+  const realText = gctx.fillText.bind(gctx), realStroke = gctx.strokeText.bind(gctx);
+  const drawn = [];
+  gctx.fillText = (str, ...r) => { drawn.push(String(str)); return realText(str, ...r); };
+  gctx.strokeText = (str, ...r) => { drawn.push(String(str)); return realStroke(str, ...r); };
+  const third = fireOne(runner);
+  frames(10);
+  const heard = ui.quote && ui.quote.q;
+  check("a clip plays with no pop-up text box", third.state === "fired" && !!heard &&
+    !drawn.some((d) => heard.text.indexOf(d.replace(/[“”]/g, "")) >= 0 && d.length > 3) &&
+    !drawn.some((d) => /^— /.test(d)), heard && heard.id);
+  gctx.fillText = realText; gctx.strokeText = realStroke;
+  const lastDealt = heard;
+
+  // Clips off, or Sound off: nothing plays.
   app.settings.quotes = "off";
   ui.quote = null;
+  let before = voiced();
   fireOne(runner);
-  check("Off: no bubble and no voice", !ui.quote && voiced() === before);
+  check("Clips off: no clip", !ui.quote && voiced() === before);
   app.settings.quotes = "on";
   app.settings.sound = false; w.HF.audio.setEnabled(false);
   fireOne(runner);
-  check("Sound off: the bubble still shows, the voice stays quiet", !!ui.quote && voiced() === before);
-  const lastDealt = ui.quote.q;
+  check("Sound off: no clip either", !ui.quote && voiced() === before);
   app.settings.sound = true; w.HF.audio.setEnabled(true);
   ui.quote = null;
 
@@ -382,19 +451,12 @@ function makePad() {
   check("a line with no recording, or one that will not play, stays quiet", spoken.length === 0);
   clipFails = false;
   w.HF.audio.hush();
-  // The bubble for a caption: no quote marks for a stage direction, and the
-  // right name under it.
-  ui.quote = { q: byId("gabe"), t: 5, total: 5.5 }; frames(1);
-  shot("06c-clip-caption");
-  ui.quote = { q: byId("fired"), t: 5, total: 5.5 }; frames(1);
-  shot("06d-clip-line");
-  check("credits: the quotes keep their source, the captions say who", w.HF.quotes.credit(byId("grab")).indexOf("Access Hollywood") > 0 &&
-    w.HF.quotes.credit(byId("gabe")) === "\u2014 from your clips");
-  ui.quote = null;
 
   // A bonus item and a brick pile play a random clip too, never the one
   // kept for clearing a stage.
   const ptx = Math.round(gb.player.x), pty = Math.round(gb.player.y);
+  // stand him still on his tile, so both land under him
+  Object.assign(gb.player, { x: ptx, y: pty, cx: ptx, cy: pty, dx: 0, dy: 0, want: null });
   let pn = played.length;
   gb.bonus = { x: ptx, y: pty, t: 5, kind: "covfefe" };
   frames(2);
@@ -443,7 +505,7 @@ function makePad() {
   check("the music stops for the stage clear", tune() === null);
   frames(Math.ceil(E.C.CLEAR_TIME * 60) + 3);
   check("the next stage opens with the fanfare", gc.mode === "ready" && gc.stageNum === 1 && tune() === "intro");
-  tap(1);
+  tap(9);
   ui.menu.index = ui.menu.rows.length - 1; tap(0);
   check("back at the title", ui.screen === "title");
   tap(1);

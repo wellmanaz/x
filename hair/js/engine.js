@@ -204,7 +204,7 @@
     g.noise = null;
     g.trail = [];
     g.player = {
-      x: m.start.x, y: m.start.y, dx: 0, dy: 0, want: null, face: [-1, 0],
+      x: m.start.x, y: m.start.y, dx: 0, dy: 0, want: null, face: [-1, 0], halt: false,
       cx: m.start.x, cy: m.start.y, px: null, py: null, lift: 0, moving: false, dist: 0, look: 1
     };
     var homes = m.home.slice().sort(function (a, b) { return a.x - b.x; });
@@ -267,7 +267,7 @@
 
     var tu = tuning(g);
     steer(g, input);
-    if (input.build) buildWall(g);
+    if (input.wall) buildWall(g, input.wall);
     movePlayer(g, tu, dt);
     eat(g, tu);
     if (g.mode !== "play") return;
@@ -317,12 +317,22 @@
     }
     var w = p.want;
     if (w && heroOpen(g, p.cx + w[0], p.cy + w[1])) { p.dx = w[0]; p.dy = w[1]; }
-    else if (!heroOpen(g, p.cx + p.dx, p.cy + p.dy)) { p.dx = 0; p.dy = 0; }
+    else if (p.halt || !heroOpen(g, p.cx + p.dx, p.cy + p.dy)) { p.dx = 0; p.dy = 0; }
+    p.halt = false;
   }
 
   function movePlayer(g, tu, dt) {
     var p = g.player;
     p.lift = Math.max(0, p.lift - dt);
+    // A wall just dropped on the tile ahead: back up to the centre he left
+    // and stop there (unless the stick says go another way).
+    if (p.dx || p.dy) {
+      var ahead = nextCentre(p, p.dx, p.dy);
+      if (!heroOpen(g, ahead.x, ahead.y)) {
+        if (same(p.x, near(p.x)) && same(p.y, near(p.y))) { p.dx = 0; p.dy = 0; }
+        else { p.dx = -p.dx; p.dy = -p.dy; p.halt = true; }
+      }
+    }
     var w = p.want;
     // Turn round on the spot, if the tile behind is open.
     if (w && (p.dx || p.dy) && w[0] === -p.dx && w[1] === -p.dy) {
@@ -431,18 +441,15 @@
 
   // ---------- walls ----------
 
-  // Where a wall would go now: on the tile just behind the hero, or failing
-  // that the tile they came from. null when there is nowhere to put one.
-  function wallSpot(g) {
-    var p = g.player, moving = !!(p.dx || p.dy), d = moving ? [p.dx, p.dy] : p.face;
-    var cx = moving ? p.cx : near(p.x), cy = moving ? p.cy : near(p.y);
-    var away = Math.abs(p.x - cx) + Math.abs(p.y - cy);
-    var spots = [];
-    if (moving && away >= 0.6) spots.push({ x: cx, y: cy });
-    spots.push({ x: cx - d[0], y: cy - d[1] });
-    if (p.px != null) spots.push({ x: p.px, y: p.py });
-    for (var i = 0; i < spots.length; i++) if (canBuild(g, spots[i])) return spots[i];
-    return null;
+  // Where a wall would go: the tile next to the hero on the side he asks
+  // for (dir: "up", "down", "left", "right" or [dx, dy]), if it is open.
+  // null when there is no room there.
+  function wallSpot(g, dir) {
+    var d = typeof dir === "string" ? DIRS[dir] : dir;
+    if (!d) return null;
+    var p = g.player;
+    var s = { x: near(p.x) + d[0], y: near(p.y) + d[1] };
+    return canBuild(g, s) ? s : null;
   }
 
   function canBuild(g, s) {
@@ -459,9 +466,9 @@
     return true;
   }
 
-  function buildWall(g) {
+  function buildWall(g, dir) {
     if (g.bricks <= 0 || g.walls.length >= C.MAX_WALLS) { emit(g, "no-build"); return false; }
-    var s = wallSpot(g);
+    var s = wallSpot(g, dir);
     if (!s) { emit(g, "no-build"); return false; }
     g.walls.push({ x: s.x, y: s.y, t: C.WALL_TIME, life: C.WALL_TIME });
     g.bricks--;
