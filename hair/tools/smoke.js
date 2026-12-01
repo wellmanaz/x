@@ -43,6 +43,10 @@ function makePad() {
   const pad = makePad();
   let padOn = false;
   const spoken = [];
+  const played = [];           // recordings the game started
+  const gains = [];            // the level each one was set to
+  let clipFails = false;       // make the next recordings refuse to play
+  const voiced = () => spoken.length + played.length;
   const dom = new JSDOM(pageHtml(), {
     runScripts: "dangerously",
     pretendToBeVisual: true,
@@ -60,6 +64,30 @@ function makePad() {
         speak: (u) => spoken.push(u.text),
         cancel: () => {}
       };
+      // Recordings: write down which file plays, and whether it was paused.
+      function FakeAudio(src) { this.src = src; this.paused = true; this.volume = 1; this.on = {}; played.push(this); }
+      FakeAudio.prototype.addEventListener = function (t, f) { (this.on[t] = this.on[t] || []).push(f); };
+      FakeAudio.prototype.play = function () {
+        this.paused = false;
+        return clipFails ? Promise.reject(new Error("not allowed")) : Promise.resolve();
+      };
+      FakeAudio.prototype.pause = function () { this.paused = true; };
+      Object.defineProperty(window, "Audio", { value: FakeAudio, configurable: true, writable: true });
+      // A Web Audio context that is running, for the sound effects and the
+      // level each recording plays at.
+      function param() { return { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }; }
+      function node(extra) { return Object.assign({ connect() {}, disconnect() {}, start() {}, stop() {} }, extra); }
+      window.AudioContext = function () {
+        this.state = "running"; this.currentTime = 0; this.sampleRate = 44100; this.destination = node();
+      };
+      Object.assign(window.AudioContext.prototype, {
+        resume() { return Promise.resolve(); },
+        createOscillator() { return node({ type: "", frequency: param() }); },
+        createGain() { const g = node({ gain: param() }); gains.push(g); return g; },
+        createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; },
+        createBufferSource() { return node({ buffer: null }); },
+        createMediaElementSource(el) { return node({ el }); }
+      });
       Object.defineProperty(window.navigator, "getGamepads", {
         value: () => (padOn ? [pad, null, null, null] : [null, null, null, null])
       });
@@ -223,7 +251,10 @@ function makePad() {
   frames(2);
   check("touching a scared chaser fires it", runner.state === "fired" && ui.popups.some((p) => p.label));
   check("and the hero says one of his lines", !!ui.quote && w.HF.quotes.LIST.indexOf(ui.quote.q) >= 0);
-  check("read out by the speech voice", spoken.length === 1 && spoken[0] === ui.quote.q.text, JSON.stringify(spoken));
+  const said = ui.quote.q;
+  check("played from your recording, or read by the speech voice", voiced() === 1 && (said.clip
+    ? played[0].src === said.clip.src && !played[0].paused
+    : spoken[0] === said.text), JSON.stringify({ id: said.id, spoken, played: played.map((a) => a.src) }));
   shot("06-bigly");
   const first = ui.quote.q;
   // Line a chaser up on the hero, scared, so the next step fires it.
@@ -234,25 +265,56 @@ function makePad() {
     return c;
   }
   const second = fireOne(runner);
-  check("the next catch brings a different line", second.state === "fired" && ui.quote && ui.quote.q !== first && spoken.length === 2);
+  check("the next catch brings a different line", second.state === "fired" && ui.quote && ui.quote.q !== first && voiced() === 2);
+  check("and stops the one before", played.every((a, i) => a.paused || i === played.length - 1 && ui.quote.q.clip));
   gb.invincible = true; // nobody catches the hero while the line is read
   frames(Math.ceil(ui.quote.t * 60) + 2);
   check("the bubble goes once it has been read", !ui.quote);
 
   // Quotes: Text only shows the bubble but says nothing; Off shows nothing.
   app.settings.quotes = "text";
-  let before = spoken.length;
+  let before = voiced();
   fireOne(runner);
-  check("Text only: a line in the bubble, no voice", !!ui.quote && spoken.length === before);
+  check("Text only: a line in the bubble, no voice", !!ui.quote && voiced() === before);
   app.settings.quotes = "off";
   ui.quote = null;
   fireOne(runner);
-  check("Off: no bubble and no voice", !ui.quote && spoken.length === before);
+  check("Off: no bubble and no voice", !ui.quote && voiced() === before);
   app.settings.quotes = "voice";
   app.settings.sound = false; w.HF.audio.setEnabled(false);
   fireOne(runner);
-  check("Sound off: the bubble still shows, the voice stays quiet", !!ui.quote && spoken.length === before);
+  check("Sound off: the bubble still shows, the voice stays quiet", !!ui.quote && voiced() === before);
   app.settings.sound = true; w.HF.audio.setEnabled(true);
+  ui.quote = null;
+
+  // Your recordings: each plays its own file at its own level, a quiet one
+  // turned up; one that will not play falls back to the speech voice.
+  const QL = w.HF.quotes.LIST, byId = (id) => QL.find((q) => q.id === id);
+  check("your recordings are wired to the lines", QL.filter((q) => q.clip).length === 38 &&
+    byId("grab").clip && byId("fired").clip && !byId("windmill").clip);
+  let n = played.length, sp = spoken.length;
+  w.HF.audio.say(byId("choked"));
+  const choked = played[n];
+  check("a line with a recording plays that file, not the voice", played.length === n + 1 &&
+    choked.src === byId("choked").clip.src && spoken.length === sp);
+  check("a quiet recording is turned up", gains.length && gains[gains.length - 1].gain.value === byId("choked").clip.gain &&
+    byId("choked").clip.gain > 1);
+  w.HF.audio.say(byId("windmill"));
+  check("a line without one is read by the voice, and the recording stops", spoken[spoken.length - 1] === byId("windmill").text && choked.paused);
+  clipFails = true; sp = spoken.length;
+  w.HF.audio.say(byId("fired"));
+  await new Promise((r) => setTimeout(r, 0));
+  check("a recording that will not play falls back to the voice", spoken.length === sp + 1 && spoken[sp] === byId("fired").text);
+  clipFails = false;
+  w.HF.audio.hush();
+  // The bubble for a caption: no quote marks for a stage direction, and the
+  // right name under it.
+  ui.quote = { q: byId("barbie"), t: 5, total: 5.5 }; frames(1);
+  shot("06c-clip-caption");
+  ui.quote = { q: byId("fired"), t: 5, total: 5.5 }; frames(1);
+  shot("06d-clip-line");
+  check("credits: the quotes keep their source, the captions say who", w.HF.quotes.credit(byId("grab")).indexOf("Access Hollywood") > 0 &&
+    w.HF.quotes.credit(byId("gabe")) === "\u2014 from your clips");
   ui.quote = null;
   gb.invincible = false;
 

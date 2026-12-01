@@ -735,7 +735,7 @@
     var size = 21, lines;
     for (;;) {
       ctx.font = "bold " + size + "px " + FONT;
-      lines = wrapLines(ctx, "“" + q.text + "”", maxW);
+      lines = wrapLines(ctx, q.act ? q.text : "“" + q.text + "”", maxW);
       if (lines.length <= 4 || size <= 15) break;
       size -= 2;
     }
@@ -774,7 +774,8 @@
     for (var i = 0; i < lines.length; i++) {
       text(ctx, lines[i], bx + W / 2, by + 14 + size + i * lineH, size, "#120a04", "center", "bold");
     }
-    text(ctx, "— Donald Trump, " + q.source, bx + W / 2, by + H - 12, 14, "#7a4a12", "center", "bold");
+    var who = HF.quotes && HF.quotes.credit ? HF.quotes.credit(q) : "— Donald Trump, " + q.source;
+    text(ctx, who, bx + W / 2, by + H - 12, 14, "#7a4a12", "center", "bold");
     ctx.restore();
   }
 

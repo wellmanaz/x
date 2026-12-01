@@ -1,4 +1,5 @@
-/* Hair Force One: little synthesized sound effects (Web Audio, no files). */
+/* Hair Force One: little synthesized sound effects (Web Audio, no files),
+ * and the hero's lines: your recordings, or the speech voice. */
 (function () {
   "use strict";
   var HF = window.HF = window.HF || {};
@@ -63,10 +64,10 @@
   };
 
   // ---------- the hero's lines (see quotes.js) ----------
-  // Read out by the browser's own speech voice, or a clip the player added.
-  // Nothing plays while Sound is off.
+  // A line with a recording plays it; the rest are read out by the
+  // browser's own speech voice. Nothing plays while Sound is off.
 
-  var clip = null;
+  var clip = null, clipGain = null;
 
   function speech() {
     try { return window.speechSynthesis || null; } catch (e) { return null; }
@@ -94,15 +95,36 @@
     var sp = speech();
     if (sp) { try { sp.cancel(); } catch (e) { /* ignore */ } }
     if (clip) { try { clip.pause(); } catch (e) { /* ignore */ } clip = null; }
+    if (clipGain) { try { clipGain.disconnect(); } catch (e) { /* ignore */ } clipGain = null; }
+  }
+
+  // Evens out a recording's loudness. Through Web Audio when it is running,
+  // which can turn a quiet clip up; otherwise the element's own volume,
+  // which can only turn it down.
+  function level(el, gain) {
+    var c = ac();
+    if (c && c.state === "running" && c.createMediaElementSource && c.createGain) {
+      try {
+        var src = c.createMediaElementSource(el), g = c.createGain();
+        g.gain.value = gain;
+        src.connect(g); g.connect(c.destination);
+        clipGain = g;
+        return;
+      } catch (e) { /* fall back to the element's volume */ }
+    }
+    try { el.volume = Math.max(0, Math.min(1, gain)); } catch (e) { /* ignore */ }
   }
 
   function say(q) {
     if (!enabled || !q) return;
     hush();
-    if (q.clip && typeof window.Audio === "function") {
+    var rec = q.clip;
+    if (rec && typeof rec === "string") rec = { src: rec, gain: 1 };
+    if (rec && rec.src && typeof window.Audio === "function") {
       try {
-        var el = new window.Audio(q.clip);
+        var el = new window.Audio(rec.src);
         clip = el;
+        level(el, rec.gain || 1);
         var fallback = function () { if (clip === el) { clip = null; speak(q.text); } };
         el.addEventListener("error", fallback);
         var p = el.play();

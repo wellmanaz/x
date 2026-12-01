@@ -203,12 +203,14 @@
   }
 
   // Every chaser he fires, the hero blurts out one of the lines in
-  // quotes.js: shown in his speech bubble, and read out unless Quotes is
-  // set to Text only or Sound is off. A new catch replaces the line.
+  // quotes.js: shown in his speech bubble, and played (your recording) or
+  // read out unless Quotes is set to Text only or Sound is off. A new catch
+  // replaces the line.
   function blurt() {
     if (settings.quotes === "off") return;
     var q = nextQuote();
-    var t = Q.showFor(q);
+    var voiced = settings.quotes === "voice" && settings.sound !== false;
+    var t = Q.showFor(q, voiced);
     ui.quote = { q: q, t: t, total: t };
     if (settings.quotes === "voice") A.say(q);
   }
@@ -231,6 +233,7 @@
     ui.popups = ui.popups.filter(function (p) { return p.t > 0; });
     if (ui.quote && (ui.quote.t -= dt) <= 0) ui.quote = null;
     if (g.mode === "over") {
+      if (ui.quote) A.hush();
       ui.quote = null;
       ui.overT += dt;
       if (ui.overT > 1.4) { saveHigh(); ui.screen = "over"; input.forget(); }
