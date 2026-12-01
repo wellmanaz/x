@@ -26,11 +26,15 @@
   if (DIFFS.indexOf(settings.difficulty) < 0) settings.difficulty = "normal";
   if (settings.lives !== 3 && settings.lives !== 5) settings.lives = 3;
   if (typeof settings.sound !== "boolean") settings.sound = true;
-  var QUOTE_MODES = ["voice", "text", "off"];
-  var QUOTE_LABELS = { voice: "Voice", text: "Text only", off: "Off" };
-  if (QUOTE_MODES.indexOf(settings.quotes) < 0) settings.quotes = "voice";
+  // Quotes: On plays your recording with the bubble, Text only shows the
+  // bubble with no sound, Off shows nothing. (Saved "voice" from before
+  // the computer voice went is On.)
+  var QUOTE_MODES = ["on", "text", "off"];
+  var QUOTE_LABELS = { on: "On", text: "Text only", off: "Off" };
+  if (settings.quotes === "voice") settings.quotes = "on";
+  if (QUOTE_MODES.indexOf(settings.quotes) < 0) settings.quotes = "on";
   A.setEnabled(settings.sound);
-  var nextQuote = Q.picker();
+  var nextLine = Q.dealer();
 
   var input = HF.input.create(window);
   var ui = {
@@ -95,7 +99,7 @@
     } else if (id === "quotes") {
       var q = QUOTE_MODES.indexOf(settings.quotes);
       settings.quotes = QUOTE_MODES[(q + dir + QUOTE_MODES.length) % QUOTE_MODES.length];
-      if (settings.quotes !== "voice") A.hush();
+      if (settings.quotes !== "on") A.hush();
       if (settings.quotes === "off") ui.quote = null;
     } else return false;
     save("hf:settings", settings);
@@ -192,8 +196,11 @@
           ui.popups.push({ text: "EXTRA LIFE", x: g.player.x, y: g.player.y - 1, t: 1.6, color: "#8fe07a" });
           A.play("life");
           break;
-        case "fire": A.play("fire"); blurt(); break;
-        case "clear": A.play("clear"); saveHigh(); break;
+        case "fire": A.play("fire"); blurt("fire"); break;
+        case "bigly": A.play("bigly"); blurt("bigly"); break;
+        case "bonus": A.play("bonus"); blurt("bonus", e.kind); break;
+        case "bricks": A.play("bricks"); blurt("bricks"); break;
+        case "clear": A.play("clear"); saveHigh(); blurt("clear"); break;
         case "game-over": A.play("over"); break;
         case "stage": break;
         default: A.play(e.type);
@@ -202,17 +209,18 @@
     g.events.length = 0;
   }
 
-  // Every chaser he fires, the hero blurts out one of the lines in
-  // quotes.js: shown in his speech bubble, and played (your recording) or
-  // read out unless Quotes is set to Text only or Sound is off. A new catch
-  // replaces the line.
-  function blurt() {
+  // When he fires a chaser, eats anything but a plain coin, or clears a
+  // stage, the hero blurts out one of the lines in quotes.js: shown in his
+  // speech bubble, with your recording playing unless Quotes is set to Text
+  // only or Sound is off. A new line cuts off the one before, so two never
+  // play at once.
+  function blurt(moment, kind) {
     if (settings.quotes === "off") return;
-    var q = nextQuote();
-    var voiced = settings.quotes === "voice" && settings.sound !== false;
+    var q = nextLine(moment, kind);
+    var voiced = settings.quotes === "on" && settings.sound !== false;
     var t = Q.showFor(q, voiced);
     ui.quote = { q: q, t: t, total: t };
-    if (settings.quotes === "voice") A.say(q);
+    if (settings.quotes === "on") A.say(q);
   }
 
   function updateGame(inp, dt) {

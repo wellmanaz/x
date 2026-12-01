@@ -587,7 +587,9 @@
     var m = g.maze;
     c.x = near(c.x); c.y = near(c.y);
     if (c.state === "leave" && c.x === m.exit.x && c.y === m.exit.y) {
-      c.state = "chase";
+      // Out of D.C. while the hero is BIGLY: scared, and his to fire, like
+      // the rest for as long as it lasts.
+      c.state = g.bigly > 0 ? "flee" : "chase";
       c.dx = 0; c.dy = 0;
     } else if (c.state === "fired" && c.x === m.homeCentre.x && c.y === m.homeCentre.y) {
       c.state = "home";

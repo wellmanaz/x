@@ -46,7 +46,7 @@ function makePad() {
   const played = [];           // recordings the game started
   const gains = [];            // the level each one was set to
   let clipFails = false;       // make the next recordings refuse to play
-  const voiced = () => spoken.length + played.length;
+  const voiced = () => played.length;
   const dom = new JSDOM(pageHtml(), {
     runScripts: "dangerously",
     pretendToBeVisual: true,
@@ -191,7 +191,7 @@ function makePad() {
   tap(0);
   check("then Off", app.settings.quotes === "off");
   tap(0);
-  check("then back to Voice", app.settings.quotes === "voice");
+  check("then back to On", app.settings.quotes === "on" && ui.menu.rows[ui.menu.index].value === "On");
   tap(12); tap(12); tap(12);
   check("up to Difficulty", ui.menu.rows[ui.menu.index].id === "difficulty");
   pad.set(15, true); frames(2); pad.set(15, false); frames(2);
@@ -246,15 +246,19 @@ function makePad() {
   gb.player.dx = 0; gb.player.dy = 0;
   frames(2);
   check("a cheeseburger goes bigly", gb.bigly > 0 && gb.chasers.some((c) => c.state === "flee"));
+  const biglyFits = w.HF.quotes.fitFor("bigly");
+  check("and plays a clip that fits, with its bubble", played.length === 1 && !!ui.quote &&
+    biglyFits.indexOf(ui.quote.q.id) >= 0 && played[0].src === ui.quote.q.clip.src, ui.quote && ui.quote.q.id);
+  const base = played.length;
   const runner = gb.chasers.find((c) => c.state === "flee");
   runner.x = gb.player.x; runner.y = gb.player.y; runner.dx = 0; runner.dy = 0;
   frames(2);
   check("touching a scared chaser fires it", runner.state === "fired" && ui.popups.some((p) => p.label));
   check("and the hero says one of his lines", !!ui.quote && w.HF.quotes.LIST.indexOf(ui.quote.q) >= 0);
   const said = ui.quote.q;
-  check("played from your recording, or read by the speech voice", voiced() === 1 && (said.clip
-    ? played[0].src === said.clip.src && !played[0].paused
-    : spoken[0] === said.text), JSON.stringify({ id: said.id, spoken, played: played.map((a) => a.src) }));
+  check("played from your recording, cutting off the one before", voiced() === base + 1 && said.clip &&
+    played[base].src === said.clip.src && !played[base].paused && played[0].paused,
+    JSON.stringify({ id: said.id, played: played.map((a) => a.src) }));
   shot("06-bigly");
   const first = ui.quote.q;
   // Line a chaser up on the hero, scared, so the next step fires it.
@@ -265,7 +269,7 @@ function makePad() {
     return c;
   }
   const second = fireOne(runner);
-  check("the next catch brings a different line", second.state === "fired" && ui.quote && ui.quote.q !== first && voiced() === 2);
+  check("the next catch brings a different line", second.state === "fired" && ui.quote && ui.quote.q !== first && voiced() === base + 2);
   check("and stops the one before", played.every((a, i) => a.paused || i === played.length - 1 && ui.quote.q.clip));
   gb.invincible = true; // nobody catches the hero while the line is read
   frames(Math.ceil(ui.quote.t * 60) + 2);
@@ -280,42 +284,61 @@ function makePad() {
   ui.quote = null;
   fireOne(runner);
   check("Off: no bubble and no voice", !ui.quote && voiced() === before);
-  app.settings.quotes = "voice";
+  app.settings.quotes = "on";
   app.settings.sound = false; w.HF.audio.setEnabled(false);
   fireOne(runner);
   check("Sound off: the bubble still shows, the voice stays quiet", !!ui.quote && voiced() === before);
+  const lastDealt = ui.quote.q;
   app.settings.sound = true; w.HF.audio.setEnabled(true);
   ui.quote = null;
 
-  // Your recordings: each plays its own file at its own level, a quiet one
-  // turned up; one that will not play falls back to the speech voice.
+  // Your recordings: every line is one, each plays its own file at its own
+  // level, a quiet one turned up. There is no computer voice: a recording
+  // that will not play stays quiet.
   const QL = w.HF.quotes.LIST, byId = (id) => QL.find((q) => q.id === id);
-  check("your recordings are wired to the lines", QL.filter((q) => q.clip).length === 38 &&
-    byId("grab").clip && byId("fired").clip && !byId("windmill").clip);
-  let n = played.length, sp = spoken.length;
+  check("every line is one of your 37 recordings", QL.length === 37 && QL.every((q) => q.clip) &&
+    !byId("windmill") && !byId("barbie"));
+  let n = played.length;
   w.HF.audio.say(byId("choked"));
   const choked = played[n];
-  check("a line with a recording plays that file, not the voice", played.length === n + 1 &&
-    choked.src === byId("choked").clip.src && spoken.length === sp);
+  check("a line plays its own file", played.length === n + 1 && choked.src === byId("choked").clip.src);
   check("a quiet recording is turned up", gains.length && gains[gains.length - 1].gain.value === byId("choked").clip.gain &&
     byId("choked").clip.gain > 1);
-  w.HF.audio.say(byId("windmill"));
-  check("a line without one is read by the voice, and the recording stops", spoken[spoken.length - 1] === byId("windmill").text && choked.paused);
-  clipFails = true; sp = spoken.length;
   w.HF.audio.say(byId("fired"));
+  check("the next one stops it", choked.paused && played[played.length - 1].src === byId("fired").clip.src);
+  clipFails = true;
+  w.HF.audio.say({ id: "x", text: "no recording here", clip: null });
+  w.HF.audio.say(byId("wrong"));
   await new Promise((r) => setTimeout(r, 0));
-  check("a recording that will not play falls back to the voice", spoken.length === sp + 1 && spoken[sp] === byId("fired").text);
+  check("a line with no recording, or one that will not play, stays quiet", spoken.length === 0);
   clipFails = false;
   w.HF.audio.hush();
   // The bubble for a caption: no quote marks for a stage direction, and the
   // right name under it.
-  ui.quote = { q: byId("barbie"), t: 5, total: 5.5 }; frames(1);
+  ui.quote = { q: byId("gabe"), t: 5, total: 5.5 }; frames(1);
   shot("06c-clip-caption");
   ui.quote = { q: byId("fired"), t: 5, total: 5.5 }; frames(1);
   shot("06d-clip-line");
   check("credits: the quotes keep their source, the captions say who", w.HF.quotes.credit(byId("grab")).indexOf("Access Hollywood") > 0 &&
     w.HF.quotes.credit(byId("gabe")) === "\u2014 from your clips");
   ui.quote = null;
+
+  // A bonus item and a brick pile play a clip too; the covfefe bonus plays
+  // the covfefe one (unless that just played).
+  const ptx = Math.round(gb.player.x), pty = Math.round(gb.player.y);
+  let pn = played.length;
+  gb.bonus = { x: ptx, y: pty, t: 5, kind: "covfefe" };
+  frames(2);
+  check("the covfefe bonus plays I hear covfefe", played.length === pn + 1 && !!ui.quote &&
+    played[pn].src === ui.quote.q.clip.src && (ui.quote.q.id === "hearcovfefe" || lastDealt.id === "hearcovfefe"),
+    ui.quote && ui.quote.q.id);
+  pn = played.length;
+  gb.maze.item[pty * gb.maze.W + ptx] = 3;
+  frames(2);
+  check("a brick pile plays a clip, and cuts off the last one", played.length === pn + 1 && played[pn - 1].paused &&
+    !!ui.quote && played[pn].src === ui.quote.q.clip.src);
+  ui.quote = null;
+  w.HF.audio.hush();
   gb.invincible = false;
 
   // Game over and back to the title.
@@ -334,6 +357,19 @@ function makePad() {
   shot("08-game-over");
   tap(0);
   check("A plays again", ui.screen === "game" && ui.game !== gb);
+
+  // Clearing a stage plays a clip that fits: winning, and so on.
+  const gc = ui.game;
+  gc.invincible = true;
+  for (let i = 0; i < 600 && gc.mode !== "play"; i++) frames(1);
+  const ctx_ = Math.round(gc.player.x), cty = Math.round(gc.player.y), ci = cty * gc.maze.W + ctx_;
+  for (let i = 0; i < gc.maze.item.length; i++) if (gc.maze.item[i] === 1) gc.maze.item[i] = 0;
+  gc.maze.item[ci] = 1; gc.coinsLeft = 1;
+  pn = played.length;
+  frames(2);
+  check("clearing a stage plays a clip that fits", gc.mode === "clear" && played.length === pn + 1 && !!ui.quote &&
+    w.HF.quotes.fitFor("clear").indexOf(ui.quote.q.id) >= 0, gc.mode + " " + (ui.quote && ui.quote.q.id));
+  shot("09-clear");
   tap(1);
   ui.menu.index = ui.menu.rows.length - 1; tap(0);
   check("back at the title", ui.screen === "title");
@@ -362,6 +398,7 @@ function makePad() {
     }
   }
 
+  check("the computer voice never spoke", spoken.length === 0, JSON.stringify(spoken));
   check("no script errors", errors.length === 0, errors.join("; "));
   console.log("\n" + passed + " passed, " + failed + " failed");
   w.close();

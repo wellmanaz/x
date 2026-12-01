@@ -1,13 +1,12 @@
 /* Hair Force One: lines the hero blurts out when he fires a chaser.
- * The first twenty are remarks Donald Trump made in public, or was widely
- * reported to have made, quoted word for word, with where they came from.
- * The rest are captions for the recordings in the clips folder, taken from
- * each file's name; the ones that may not be Trump himself say "from your
- * clips" (or who made them) in place of his name.
- *
- * A line with a clip plays the recording; the others are read by the
- * browser's own speech voice, or the bubble just shows them (Settings >
- * Quotes). A clip that will not load falls back to the speech voice.
+ * Every line is one of your recordings in the clips folder; there is no
+ * computer voice. The first three are Donald Trump quotes with where they
+ * came from. The rest are captions taken from each file's name; the ones
+ * that may not be Trump himself say "from your clips" (or who made them)
+ * in place of his name. The hero says one when he fires a chaser, eats a
+ * cheeseburger, a bonus item or a brick pile, and when he clears a stage
+ * (see MOMENTS). Settings > Quotes plays them, shows the bubble only, or
+ * turns them off.
  */
 (function (factory) {
   var isNode = typeof module === "object" && module.exports && typeof require === "function";
@@ -19,27 +18,10 @@
 
   var LIST = [
     { id: "grab", text: "Grab 'em by the pussy. You can do anything.", source: "Access Hollywood tape, recorded 2005" },
-    { id: "shithole", text: "Why are we having all these people from shithole countries come here?", source: "Oval Office meeting, Jan 2018, as reported" },
     { id: "fifth", text: "I could stand in the middle of Fifth Avenue and shoot somebody and I wouldn't lose any voters.", source: "Rally in Sioux Center, Iowa, Jan 2016" },
-    { id: "rapists", text: "They're bringing drugs. They're bringing crime. They're rapists. And some, I assume, are good people.", source: "Campaign launch, June 2015" },
-    { id: "captured", text: "He's not a war hero. He's a war hero because he was captured. I like people who weren't captured.", source: "On John McCain, Iowa, July 2015" },
-    { id: "covfefe", text: "Despite the constant negative press covfefe", source: "Tweet, May 2017" },
-    { id: "genius", text: "I think that would qualify as not smart, but genius... and a very stable genius at that!", source: "Tweet, Jan 2018" },
-    { id: "alone", text: "Nobody knows the system better than me, which is why I alone can fix it.", source: "Convention speech, July 2016" },
-    { id: "injection", text: "And is there a way we can do something like that, by injection inside or almost a cleaning.", source: "Coronavirus briefing, April 2020" },
-    { id: "votes", text: "I just want to find 11,780 votes, which is one more than we have.", source: "Call with Georgia's secretary of state, Jan 2021" },
-    { id: "fine", text: "You also had people that were very fine people, on both sides.", source: "On Charlottesville, Aug 2017" },
-    { id: "pets", text: "In Springfield, they're eating the dogs. The people that came in, they're eating the cats.", source: "Presidential debate, Sept 2024" },
-    { id: "windmill", text: "If you have a windmill anywhere near your house, congratulations, your house just went down 75 percent in value. And they say the noise causes cancer.", source: "Republican fundraising dinner, April 2019" },
-    { id: "camera", text: "Person, woman, man, camera, TV.", source: "Fox News interview, July 2020" },
-    { id: "healthcare", text: "Nobody knew health care could be so complicated.", source: "Meeting with governors, Feb 2017" },
     { id: "words", text: "I know words. I have the best words.", source: "Rally in South Carolina, Dec 2015" },
-    { id: "russia", text: "Russia, if you're listening, I hope you're able to find the 30,000 emails that are missing.", source: "Press conference, July 2016" },
-    { id: "respect", text: "Nobody has more respect for women than I do.", source: "Presidential debate, Oct 2016" },
-    { id: "nasty", text: "Such a nasty woman.", source: "Presidential debate, Oct 2016" },
-    { id: "wall", text: "I will build a great, great wall on our southern border, and I will have Mexico pay for that wall.", source: "Campaign launch, June 2015" },
 
-    // Captions for your recordings (hair/clips), from each file's name.
+    // The rest are captions for your recordings, from each file's name.
     { id: "fired", text: "You're fired!" },
     { id: "wrong", text: "Wrong." },
     { id: "fakenews", text: "Fake news! Phony. That's fake news." },
@@ -70,7 +52,6 @@
     { id: "poopoo", text: "I want to go to the toilet and do a poo-poo.", credit: "from your clips" },
     { id: "kiss", text: "Kiss my robustly healthy ass cheeks until they're raw and bleeding from exhaustion.", credit: "from your clips" },
     { id: "raccoon", text: "What's the difference between a wet raccoon and Donald Trump's hair?", credit: "from your clips" },
-    { id: "barbie", text: "(sings Barbie Girl)", act: true, credit: "from your clips" },
     { id: "bingbong", text: "Bing bong!", credit: "from your clips" },
     { id: "bingremix", text: "Bing bong! Bing bong!", credit: "from your clips" },
     { id: "gabe", text: "(Gabe the dog barks a tune)", act: true, credit: "from your clips" },
@@ -114,7 +95,6 @@
     poopoo:      { src: "clips/i-want-to-go-to-the-toilet-and-do-a-poo-poo.mp3", gain: 2.45, secs: 3.3 },
     kiss:        { src: "clips/kiss-my-robustly-healthy-asscheeks-until-they-re-raw-and-bleeding-from-exhaustion.mp3", gain: 0.49, secs: 5.0 },
     raccoon:     { src: "clips/what-s-the-difference-between-a-wet-raccoon-and-donald-trump-s-hair-trump-a-wet-raccoon-doesnt-have-7-billion-fucking-do.mp3", gain: 0.45, secs: 13.0 },
-    barbie:      { src: "clips/barbie-girl-donald-trump-song.mp3", gain: 0.52, secs: 15.1 },
     bingbong:    { src: "clips/trump-bing-bong-mario.mp3", gain: 0.5, secs: 10.4 },
     bingremix:   { src: "clips/bing-bong-remix.mp3", gain: 0.48, secs: 10.1 },
     gabe:        { src: "clips/gabe-the-dog-mario.mp3", gain: 0.89, secs: 30.2 },
@@ -127,6 +107,8 @@
     if (typeof c === "string") c = { src: c, gain: 1, secs: 0 };
     q.clip = c || null;
   });
+  // Only lines with a recording are dealt: there is no computer voice.
+  LIST = LIST.filter(function (q) { return q.clip; });
 
   // Seconds a line stays up: long enough to read from the couch, and while
   // a recording is playing, as long as it runs, up to 12 seconds.
@@ -141,6 +123,45 @@
   function credit(q) {
     if (q.credit) return "\u2014 " + q.credit;
     return "\u2014 Donald Trump" + (q.source ? ", " + q.source : "");
+  }
+
+  // Which recordings fit which moment, by line id, where the file names make
+  // it clear. A moment with none here, or whose only fit just played, gets
+  // any of them.
+  var MOMENTS = {
+    fire: null,                                     // firing a chaser
+    bigly: ["chosen", "important", "brain"],        // a cheeseburger
+    bonus: {                                        // the bonus item, by kind
+      covfefe: ["hearcovfefe"],
+      trophy: ["winning", "chosen"],
+      goldbar: ["poor"],
+      steak: null
+    },
+    bricks: null,                                   // a brick pile
+    clear: ["winning", "poorly", "chosen"]          // the last coin of a stage
+  };
+
+  function fitFor(moment, kind) {
+    var ids = MOMENTS[moment];
+    if (ids && !Array.isArray(ids)) ids = ids[kind] || null;
+    return ids || [];
+  }
+
+  // One line for each moment: one that fits it if there is one, otherwise
+  // the next from the shuffled deck. Never the same line twice in a row.
+  function dealer(rng, list) {
+    var lines = list || LIST, deck = picker(rng, lines), last = null;
+    rng = rng || Math.random;
+    return function next(moment, kind) {
+      var fits = [];
+      fitFor(moment, kind).forEach(function (id) {
+        for (var i = 0; i < lines.length; i++) if (lines[i].id === id && lines[i] !== last) fits.push(lines[i]);
+      });
+      var q = fits.length ? fits[Math.floor(rng() * fits.length)] : deck();
+      if (q === last) q = deck();
+      last = q;
+      return q;
+    };
   }
 
   // Deals the lines out in a shuffled order and reshuffles when they run
@@ -166,5 +187,5 @@
     };
   }
 
-  return { LIST: LIST, CLIPS: CLIPS, showFor: showFor, credit: credit, picker: picker };
+  return { LIST: LIST, CLIPS: CLIPS, MOMENTS: MOMENTS, fitFor: fitFor, showFor: showFor, credit: credit, picker: picker, dealer: dealer };
 });

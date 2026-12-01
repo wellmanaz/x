@@ -295,6 +295,59 @@ test("a fired chaser flies home, waits, then comes back out", () => {
   assert.equal(events(g, "back-home").length, 1);
 });
 
+// Every chaser out of D.C. during BIGLY must be his to fire, including
+// ones released or sent back out after the cheeseburger.
+function biglyWithOneInside(wait) {
+  const g = newGame({ invincible: false });
+  play(g);
+  parkChasers(g);
+  const m = g.maze;
+  const burger = findAll(m, (x, y) => item(m, x, y) === 2)[0];
+  putHero(g, burger.x, burger.y);
+  E.step(g, {}, DT);
+  assert.ok(g.bigly > 0, "went BIGLY");
+  const c = g.chasers[1];
+  c.wait = wait;
+  return { g, c };
+}
+function untilOut(g, c) {
+  for (let i = 0; i < 60 * 10 && (c.state === "home" || c.state === "leave"); i++) E.step(g, {}, DT);
+}
+
+test("a chaser that comes out of D.C. during BIGLY comes out scared and can be fired", () => {
+  const { g, c } = biglyWithOneInside(0.3);
+  untilOut(g, c);
+  assert.ok(g.bigly > 0, "still BIGLY when it got out");
+  assert.equal(c.state, "flee");
+  c.x = g.player.x; c.y = g.player.y; c.dx = c.dy = 0;
+  E.step(g, {}, DT);
+  assert.equal(c.state, "fired");
+  assert.equal(g.mode, "play", "the hero lives");
+});
+
+test("a fired chaser sent back out during BIGLY can be fired again", () => {
+  const { g, c } = biglyWithOneInside(1e9);
+  const h = g.maze.homeCentre;
+  c.state = "fired"; c.x = h.x; c.y = h.y; c.dx = c.dy = 0;
+  E.step(g, {}, DT);                       // lands home and waits to respawn
+  assert.equal(c.state, "home");
+  untilOut(g, c);
+  assert.ok(g.bigly > 0, "still BIGLY when it got out");
+  assert.equal(c.state, "flee");
+  c.x = g.player.x; c.y = g.player.y; c.dx = c.dy = 0;
+  E.step(g, {}, DT);
+  assert.equal(c.state, "fired");
+  assert.equal(g.mode, "play", "the hero lives");
+});
+
+test("a chaser that comes out after BIGLY is over is back on the hunt", () => {
+  const { g, c } = biglyWithOneInside(E.tuning(g0()).bigly + 0.5);
+  untilOut(g, c);
+  assert.equal(g.bigly, 0);
+  assert.equal(c.state, "chase");
+});
+function g0() { const g = newGame(); play(g); return g; }
+
 test("BIGLY runs out and the chasers turn back", () => {
   const g = newGame();
   play(g);

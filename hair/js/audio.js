@@ -1,5 +1,5 @@
 /* Hair Force One: little synthesized sound effects (Web Audio, no files),
- * and the hero's lines: your recordings, or the speech voice. */
+ * and the hero's lines: your recordings. */
 (function () {
   "use strict";
   var HF = window.HF = window.HF || {};
@@ -64,36 +64,13 @@
   };
 
   // ---------- the hero's lines (see quotes.js) ----------
-  // A line with a recording plays it; the rest are read out by the
-  // browser's own speech voice. Nothing plays while Sound is off.
+  // Each line is one of your recordings. There is no computer voice: a
+  // line without a recording, or one that will not play, stays quiet.
+  // Nothing plays while Sound is off.
 
   var clip = null, clipGain = null;
 
-  function speech() {
-    try { return window.speechSynthesis || null; } catch (e) { return null; }
-  }
-
-  function speak(text) {
-    var sp = speech();
-    if (!sp || typeof window.SpeechSynthesisUtterance !== "function") return false;
-    try {
-      var u = new window.SpeechSynthesisUtterance(text);
-      var voices = sp.getVoices ? sp.getVoices() : [];
-      var v = null;
-      for (var i = 0; i < voices.length && !v; i++) if (/^en-US/i.test(voices[i].lang)) v = voices[i];
-      for (var k = 0; k < voices.length && !v; k++) if (/^en/i.test(voices[k].lang)) v = voices[k];
-      if (v) u.voice = v;
-      u.rate = 1.05;
-      u.volume = 0.9;
-      sp.cancel();
-      sp.speak(u);
-      return true;
-    } catch (e) { return false; }
-  }
-
   function hush() {
-    var sp = speech();
-    if (sp) { try { sp.cancel(); } catch (e) { /* ignore */ } }
     if (clip) { try { clip.pause(); } catch (e) { /* ignore */ } clip = null; }
     if (clipGain) { try { clipGain.disconnect(); } catch (e) { /* ignore */ } clipGain = null; }
   }
@@ -120,29 +97,19 @@
     hush();
     var rec = q.clip;
     if (rec && typeof rec === "string") rec = { src: rec, gain: 1 };
-    if (rec && rec.src && typeof window.Audio === "function") {
-      try {
-        var el = new window.Audio(rec.src);
-        clip = el;
-        level(el, rec.gain || 1);
-        var fallback = function () { if (clip === el) { clip = null; speak(q.text); } };
-        el.addEventListener("error", fallback);
-        var p = el.play();
-        if (p && p.catch) p.catch(fallback);
-        return;
-      } catch (e) { clip = null; }
-    }
-    speak(q.text);
+    if (!rec || !rec.src || typeof window.Audio !== "function") return;
+    try {
+      var el = new window.Audio(rec.src);
+      clip = el;
+      level(el, rec.gain || 1);
+      var p = el.play();
+      if (p && p.catch) p.catch(function () { if (clip === el) clip = null; });
+    } catch (e) { clip = null; }
   }
 
   HF.audio = {
     play: function (name) { if (enabled && SOUNDS[name]) { try { SOUNDS[name](); } catch (e) { /* ignore */ } } },
-    unlock: function () {
-      ac();
-      // Some browsers load their voices late; asking now has them ready.
-      var sp = speech();
-      if (sp && sp.getVoices) { try { sp.getVoices(); } catch (e) { /* ignore */ } }
-    },
+    unlock: function () { ac(); },
     setEnabled: function (on) { enabled = !!on; if (!enabled) hush(); },
     say: say,
     hush: hush
