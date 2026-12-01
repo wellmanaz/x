@@ -16,7 +16,10 @@
     SAND: 0.55,
     HIT: 0.65,                 // chaser and hero closer than this touch
     BIGLY_TIME: 7, BIGLY_MIN: 2.5, BIGLY_WARN: 2,
-    WALL_TIME: 6, MAX_WALLS: 2, MAX_BRICKS: 6, BRICK_PILE: 2, BRICK_ROOM: 0.8,
+    // Walls: as many up at once as bricks allow (MAX_WALLS = MAX_BRICKS),
+    // each for WALL_TIME seconds.
+    WALL_TIME: 6, MAX_WALLS: 6, MAX_BRICKS: 6, BRICK_PILE: 2, BRICK_ROOM: 0.8,
+    LATE_TURN: 0.25,           // a turn pressed this far past a junction still takes
     ELEVATOR_COOLDOWN: 0.6,
     BONUS_AT: [60, 160], BONUS_TIME: 9,
     TRAIL_DELAY: 1.5, NOISE_TIME: 8, WANDER_TIME: 6,
@@ -204,7 +207,7 @@
     g.noise = null;
     g.trail = [];
     g.player = {
-      x: m.start.x, y: m.start.y, dx: 0, dy: 0, want: null, face: [-1, 0], halt: false,
+      x: m.start.x, y: m.start.y, dx: 0, dy: 0, want: null, tap: null, face: [-1, 0], halt: false,
       cx: m.start.x, cy: m.start.y, px: null, py: null, lift: 0, moving: false, dist: 0, look: 1
     };
     var homes = m.home.slice().sort(function (a, b) { return a.x - b.x; });
@@ -281,20 +284,32 @@
 
   // ---------- the hero ----------
 
-  // Pick the wanted direction from what is held. With two held (a stick
-  // pushed on the diagonal), the one across the current heading wins, so the
-  // hero turns at the next opening.
+  // Pick the wanted direction from what is held (input.up etc.) and what was
+  // just pressed (input.tap: "up", "down", "left" or "right").
+  // With two held:
+  //  - while running, the one across his heading wins (a stick pushed on the
+  //    diagonal turns him at the next opening);
+  //  - otherwise the newest press wins (left and right held together on a
+  //    keyboard), and standing still, the first that is open.
+  // The choice is kept after everything is let go, so a turn pressed early
+  // takes at the next opening.
+  var HELD_ORDER = ["up", "left", "down", "right"];
   function steer(g, input) {
-    var p = g.player, held = [];
-    ["up", "left", "down", "right"].forEach(function (k) { if (input[k]) held.push(DIRS[k]); });
+    var p = g.player;
+    if (input.tap && DIRS[input.tap]) p.tap = input.tap;
+    var held = [];
+    if (p.tap && input[p.tap]) held.push(p.tap);
+    HELD_ORDER.forEach(function (k) { if (input[k] && k !== p.tap) held.push(k); });
     if (!held.length) return;
     var pick = held[0];
-    if (held.length > 1 && (p.dx || p.dy)) {
+    if (held.length > 1) {
+      var moving = p.dx || p.dy;
       for (var i = 0; i < held.length; i++) {
-        if (held[i][0] * p.dx + held[i][1] * p.dy === 0) { pick = held[i]; break; }
+        var d = DIRS[held[i]];
+        if (moving ? d[0] * p.dx + d[1] * p.dy === 0 : heroOpen(g, near(p.x) + d[0], near(p.y) + d[1])) { pick = held[i]; break; }
       }
     }
-    p.want = pick;
+    p.want = DIRS[pick];
   }
 
   // arrived: the hero walked onto this centre (rather than starting from it).
@@ -334,6 +349,16 @@
       }
     }
     var w = p.want;
+    // A turn pressed a moment late still takes: just past a junction where
+    // the wanted way is open, he cuts the corner, keeping the distance run.
+    if (w && (p.dx || p.dy) && w[0] * p.dx + w[1] * p.dy === 0) {
+      var past = (p.x - p.cx) * p.dx + (p.y - p.cy) * p.dy;
+      if (past > 1e-9 && past <= C.LATE_TURN && same(Math.abs(p.x - p.cx) + Math.abs(p.y - p.cy), past) &&
+          heroOpen(g, p.cx + w[0], p.cy + w[1])) {
+        p.x = p.cx + w[0] * past; p.y = p.cy + w[1] * past;
+        p.dx = w[0]; p.dy = w[1];
+      }
+    }
     // Turn round on the spot, if the tile behind is open.
     if (w && (p.dx || p.dy) && w[0] === -p.dx && w[1] === -p.dy) {
       var back = nextCentre(p, w[0], w[1]);

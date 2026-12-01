@@ -5,6 +5,8 @@
  *   down, X (2) left, B (1) right (see pressed.wall).
  *   Menu (9) pauses on a short press (a long press is Edge's own menu).
  *   D-pad (12-15) or left stick to run the maze. View (8) is left alone.
+ *   The pad is read every frame; presses that land between game steps are
+ *   kept for the next step (app.js).
  * Keyboard: arrows / WASD to move, Space Z Enter = A, X = X, Esc Backspace
  * = B in menus, P = Menu. In the maze I J K L drop a wall up, left, down,
  * right, Space Z Enter and X drop one down and left, and Esc pauses.
@@ -24,7 +26,10 @@
 
   var MENU_TAP_MS = 600;
   var FIRST_REPEAT = 380, NEXT_REPEAT = 140;
-  var DEAD_X = 0.4, DEAD_Y = 0.55;
+  // Left stick: a round deadzone (Microsoft's suggested 0.24 for the left
+  // stick, rounded up), then the main axis; the other axis as well within
+  // 30 degrees of a diagonal, so a diagonal push turns at the next opening.
+  var DEAD = 0.25, DIAGONAL = 0.5;
 
   var KEYS = {
     ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
@@ -93,12 +98,22 @@
     function readPad(gp) {
       var b = gp.buttons || [], ax = gp.axes || [];
       function on(i) { return !!(b[i] && (b[i].pressed || b[i].value > 0.5)); }
-      var x = ax[0] || 0, y = ax[1] || 0;
+      var s = stick(ax[0] || 0, ax[1] || 0);
       return {
         a: on(0), b: on(1), x: on(2), y: on(3), menu: on(9),
-        left: on(14) || x < -DEAD_X, right: on(15) || x > DEAD_X,
-        up: on(12) || y < -DEAD_Y, down: on(13) || y > DEAD_Y
+        left: on(14) || s.left, right: on(15) || s.right,
+        up: on(12) || s.up, down: on(13) || s.down
       };
+    }
+
+    function stick(x, y) {
+      var out = { left: false, right: false, up: false, down: false };
+      var mag = Math.sqrt(x * x + y * y);
+      if (mag <= DEAD) return out;
+      var ax = Math.abs(x), ay = Math.abs(y);
+      if (ax >= ay || ax > mag * DIAGONAL) out[x < 0 ? "left" : "right"] = true;
+      if (ay > ax || ay > mag * DIAGONAL) out[y < 0 ? "up" : "down"] = true;
+      return out;
     }
 
     function anyDown(s) {

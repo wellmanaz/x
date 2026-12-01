@@ -226,8 +226,11 @@ function makePad() {
   check("and the picture turns with him", heroDraws.facing === 1);
   check("no dashed box follows him round the maze", dashes === 0, dashes + " dashed outlines");
   const yBefore = g.player.y, xBefore = g.player.x;
-  pad.axes[0] = 0.2; pad.axes[1] = 0.2; frames(3); pad.axes[0] = 0; pad.axes[1] = 0;
+  pad.axes[0] = 0.15; pad.axes[1] = 0.15; frames(3); pad.axes[0] = 0; pad.axes[1] = 0;
   check("small stick drift changes nothing", g.player.dx === 1 && g.player.y === yBefore && g.player.x >= xBefore);
+  pad.axes[0] = -0.3; frames(2); pad.axes[0] = 0; frames(1);
+  check("a light push on the stick (30%) turns him round", g.player.dx === -1);
+  pad.axes[0] = 0.9; frames(3); pad.axes[0] = 0; frames(1);
   frames(30);
   // The face buttons drop a wall on that side of him: Y up, A down, X left,
   // B right, only onto open floor.
@@ -354,6 +357,39 @@ function makePad() {
   check("Esc pauses, and drops no wall", ui.screen === "pause" && ui.game.walls.length === nWalls);
   key("Escape"); frames(2);
   check("Esc resumes", ui.screen === "game");
+  {
+    // On a 120 Hz screen every other frame runs no game step. Presses on
+    // those frames used to be dropped; now they wait for the next step.
+    const fast = (n) => {
+      for (let i = 0; i < (n || 1); i++) {
+        now += 1000 / 120;
+        contexts.forEach((c) => { c.currentTime += 1 / 120; });
+        app.frame(now);
+      }
+    };
+    fast(2);
+    const gk = ui.game;
+    const WALL_KEY = { up: "i", down: "k", left: "j", right: "l" };
+    let dropped = 0, tries = 0;
+    for (const d of ["up", "down", "left", "right"]) {
+      standStill(gk); gk.walls = []; gk.bricks = 6; ui.acc = 0;
+      if (!E.wallSpot(gk, d)) continue;
+      tries++;
+      key(WALL_KEY[d]); fast(1); key(WALL_KEY[d], "keyup");   // this frame runs no step
+      fast(1);
+      if (gk.walls.length === 1) dropped++;
+    }
+    check("at 120 frames a second every wall key drops a wall", tries > 0 && dropped === tries, dropped + " of " + tries);
+    standStill(gk); gk.walls = [];
+    const [tx, ty] = [Math.round(gk.player.x), Math.round(gk.player.y)];
+    const ARROW = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+    const STEP1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const way = ["left", "right", "up", "down"].find((d) => E.heroOpen(gk, tx + STEP1[d][0], ty + STEP1[d][1]));
+    key(ARROW[way]); key(ARROW[way], "keyup");   // down and up between two frames
+    fast(10);
+    check("a key tap shorter than a frame still moves him", gk.player.dx === STEP1[way][0] && gk.player.dy === STEP1[way][1] &&
+      (gk.player.x !== tx || gk.player.y !== ty), way);
+  }
   padOn = true;
   frames(3);
   pad.set(15, true); frames(3);

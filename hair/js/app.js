@@ -148,6 +148,7 @@
     ui.quote = null;
     A.hush();
     ui.acc = 0;
+    ui.pend = null;
     ui.overT = 0;
     ui.newHigh = false;
     input.forget();
@@ -167,6 +168,7 @@
   }
 
   function pause() {
+    ui.pend = null;
     if (ui.screen !== "game") return;
     ui.screen = "pause";
     A.hush();
@@ -234,15 +236,23 @@
   function updateGame(inp, dt) {
     var g = ui.game;
     if (inp.pressed.menu || inp.pressed.esc) { pause(); return; }
-    var wall = inp.pressed.wall;          // Y up, A down, X left, B right
+    // Presses wait for the next game step, so none is lost on a frame that
+    // runs no step (a fast screen, or a frame that came early). A tap too
+    // short to be held at a poll still counts as held for that step.
+    var pend = ui.pend || (ui.pend = { wall: null, tap: null, left: false, right: false, up: false, down: false });
+    if (inp.pressed.wall) pend.wall = inp.pressed.wall;   // Y up, A down, X left, B right
+    ["up", "down", "left", "right"].forEach(function (d) {
+      if (inp.pressed[d]) { pend[d] = true; pend.tap = d; }
+    });
     ui.acc = Math.min(ui.acc + dt, STEP * 6);
     while (ui.acc >= STEP) {
       ui.acc -= STEP;
       E.step(g, {
-        left: inp.held.left, right: inp.held.right, up: inp.held.up, down: inp.held.down,
-        wall: wall
+        left: inp.held.left || pend.left, right: inp.held.right || pend.right,
+        up: inp.held.up || pend.up, down: inp.held.down || pend.down,
+        tap: pend.tap, wall: pend.wall
       }, STEP);
-      wall = null;
+      ui.pend = pend = { wall: null, tap: null, left: false, right: false, up: false, down: false };
     }
     events(g);
     if (g.mode !== "ready") ui.intro = null;

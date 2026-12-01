@@ -486,27 +486,113 @@ test("a wall dropped right in front of the hero stops him; he never walks into i
   assert.ok(g.player.x > start.x, "and free to go another way");
 });
 
-test("no more than two walls at once, and none without bricks", () => {
+test("walls go up as fast as you press, as many as you have bricks for", () => {
+  assert.ok(E.C.MAX_WALLS >= E.C.MAX_BRICKS, "no cap below the bricks you can carry");
   const g = newGame();
   play(g);
   parkChasers(g);
-  g.bricks = 6;
-  run(g, { left: true }, 0.25);
-  assert.ok(E.buildWall(g, "right"));
-  run(g, { left: true }, 0.4);
-  assert.ok(E.buildWall(g, "right"));
-  run(g, { left: true }, 0.4);
-  assert.equal(E.buildWall(g, "right"), false);
-  assert.equal(g.walls.length, 2);
-  assert.equal(g.bricks, 4);
+  const m = g.maze;
+  g.bricks = 3;
+  // Three walls in three steps in a row, standing on three different tiles.
+  const tiles = findAll(m, (x, y) => at(m, x, y) === "path" && m.elevator[y * m.W + x] == null);
+  let built = 0;
+  for (const t of tiles) {
+    if (built === 3) break;
+    putHero(g, t.x, t.y);
+    for (const d of ["up", "down", "left", "right"]) {
+      if (E.wallSpot(g, d)) { assert.ok(E.buildWall(g, d)); built++; break; }
+    }
+    E.step(g, {}, DT);
+  }
+  assert.equal(built, 3);
+  assert.equal(g.walls.length, 3, "three up at once (two was the old cap)");
+  assert.equal(g.bricks, 0);
+  const t = tiles.find((t) => { putHero(g, t.x, t.y); return ["up", "down", "left", "right"].some((d) => E.wallSpot(g, d)); });
+  assert.ok(t);
+  const d = ["up", "down", "left", "right"].find((d) => E.wallSpot(g, d));
+  assert.equal(E.buildWall(g, d), false, "none without bricks");
+  assert.equal(events(g, "no-build").length, 1);
+});
 
-  const h = newGame();
-  play(h);
-  parkChasers(h);
-  h.bricks = 0;
-  run(h, { left: true }, 0.25);
-  assert.equal(E.buildWall(h, "right"), false);
-  assert.equal(events(h, "no-build").length, 1);
+// A junction on firm ground: open to the right, and open upward from the
+// tile to its right.
+function cornerAhead(g) {
+  const m = g.maze;
+  return findAll(m, (x, y) => at(m, x, y) === "path" && !m.sand[y * m.W + x] && !m.sand[y * m.W + x + 1] &&
+    E.heroOpen(g, x + 1, y) && E.heroOpen(g, x + 1, y - 1) && !E.heroOpen(g, x, y - 1) &&
+    m.elevator[y * m.W + x] == null && m.elevator[y * m.W + x + 1] == null)[0];
+}
+
+test("a turn pressed just past a junction still takes, cutting the corner", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  const c = cornerAhead(g);
+  assert.ok(c);
+  const J = { x: c.x + 1, y: c.y };
+  putHero(g, c.x, c.y);
+  let n = 0;
+  while (g.player.x < J.x + 0.15 && n++ < 60) E.step(g, { right: true }, DT);
+  const past = g.player.x - J.x;
+  assert.ok(past > 0 && past <= E.C.LATE_TURN, "just past it: " + past);
+  E.step(g, { up: true, tap: "up" }, DT);
+  const p = g.player;
+  assert.equal(p.dy, -1, "turned up");
+  assert.ok(Math.abs(p.x - J.x) < 1e-9, "on the new line");
+  assert.ok(J.y - p.y > past, "and lost no ground: " + (J.y - p.y));
+});
+
+test("a turn pressed well past a junction waits for the next opening", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  const c = cornerAhead(g);
+  const J = { x: c.x + 1, y: c.y };
+  putHero(g, c.x, c.y);
+  let n = 0;
+  while (g.player.x < J.x + E.C.LATE_TURN + 0.05 && n++ < 60) E.step(g, { right: true }, DT);
+  if (!E.heroOpen(g, J.x + 1, J.y)) return;   // stopped at a wall: nothing to test here
+  E.step(g, { up: true, tap: "up" }, DT);
+  assert.equal(g.player.dx, 1, "still running right");
+  assert.deepEqual(g.player.want, [0, -1], "the turn is kept for later");
+});
+
+test("with left and right both held, the newest press wins and stays", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  const m = g.maze;
+  const t = findAll(m, (x, y) => at(m, x, y) === "path" && E.heroOpen(g, x - 1, y) && E.heroOpen(g, x + 1, y))[0];
+  putHero(g, t.x, t.y);
+  E.step(g, { left: true, tap: "left" }, DT);
+  assert.equal(g.player.dx, -1);
+  E.step(g, { left: true, right: true, tap: "right" }, DT);
+  assert.equal(g.player.dx, 1, "the new press turns him round");
+  run(g, { left: true, right: true }, 0.1);
+  assert.equal(g.player.dx, 1, "and holding both keeps him going that way");
+});
+
+test("standing at a wall with a diagonal held, he goes the open way", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  const m = g.maze;
+  const t = findAll(m, (x, y) => at(m, x, y) === "path" && !E.heroOpen(g, x, y - 1) && E.heroOpen(g, x + 1, y) &&
+    m.elevator[y * m.W + x] == null)[0];
+  putHero(g, t.x, t.y);
+  run(g, { up: true, right: true }, 0.1);
+  assert.equal(g.player.dx, 1, "moved right instead of waiting on the wall above");
+});
+
+test("a tap too short to be held still turns him", () => {
+  const g = newGame();
+  play(g);
+  parkChasers(g);
+  run(g, { left: true }, 0.2);
+  E.step(g, { tap: "right" }, DT);   // no direction held at this step
+  assert.equal(g.player.dx, -1, "a tap alone is only a press, held is what moves him");
+  E.step(g, { right: true, tap: "right" }, DT);  // what app.js sends for a short tap
+  assert.equal(g.player.dx, 1);
 });
 
 test("a wall never lands on a chaser", () => {

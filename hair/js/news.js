@@ -5,7 +5,7 @@
   "use strict";
   var NEWS = {
     date: "Dec 1",
-    text: "Drop walls in any direction, play on a PC with the keyboard, and no more pop-up text."
+    text: "Drop walls back to back, as many as your bricks allow, and a quicker stick and keys."
   };
   if (typeof module === "object" && module.exports) module.exports = NEWS;
   else { root.HF = root.HF || {}; root.HF.NEWS = NEWS; }
