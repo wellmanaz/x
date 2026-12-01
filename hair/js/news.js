@@ -5,7 +5,7 @@
   "use strict";
   var NEWS = {
     date: "Dec 1",
-    text: "Arcade music, no long trap corridors, and the game now asks for your controller at the start."
+    text: "Sharper hero from your picture, random clips, and \"win so much\" just for clearing a stage."
   };
   if (typeof module === "object" && module.exports) module.exports = NEWS;
   else { root.HF = root.HF || {}; root.HF.NEWS = NEWS; }

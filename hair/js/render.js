@@ -79,6 +79,8 @@
   // tie, and a huge blond swoop of hair that streams out behind in the wind.
   // look: 1 facing right, -1 facing left. flow: [dx, dy] of movement.
   // o: { talk, bigly, dying (0..1), scale }
+  // Once the hero picture (cut from the player's own title art) has loaded he
+  // is drawn from it, sharp at any size; until then the drawn hero stands in.
   function hero(ctx, x, y, look, flow, t, o) {
     o = o || {};
     var s = (o.scale || 1) * (o.bigly ? 1.3 : 1);
@@ -94,6 +96,12 @@
     ctx.scale(s * look, s);
     ctx.translate(0, 1.5);
 
+    if (art.hero) {
+      heroPicture(ctx, art.hero, moving, t, o);
+      ctx.restore();
+      return;
+    }
+
     slugBody(ctx, moving, t);
 
     // the head sits up front on the body, scowling
@@ -103,6 +111,40 @@
     face(ctx, t, o);
     hair(ctx, flow, moving, t, o, dying);
     ctx.restore();
+    ctx.restore();
+  }
+
+  // Where the picture sits round the hero's spot (facing right, feet on the
+  // ground line), the same box the drawn hero fills.
+  var HERO_BOX = { left: -27, right: 19, ground: 13 };
+
+  function heroPicture(ctx, pic, moving, t, o) {
+    var pw = pic.naturalWidth || pic.width, ph = pic.naturalHeight || pic.height;
+    var w = HERO_BOX.right - HERO_BOX.left, h = w * ph / pw;
+    // he slithers when he moves (a bob, a squash and a slight rock) and
+    // breathes when he stands still
+    var bob = 0, sx = 1, sy = 1, rock = 0;
+    if (moving) {
+      var k = Math.sin(t * 14);
+      bob = -Math.abs(k) * 1.2;
+      sx = 1 + k * 0.035; sy = 1 - k * 0.035;
+      rock = Math.sin(t * 7) * 0.035;
+    } else {
+      sy = 1 + Math.sin(t * 3) * 0.015;
+    }
+    if (o.talk && !moving && Math.sin(t * 22) > 0) bob -= 0.6;
+    ctx.save();
+    ctx.translate((HERO_BOX.left + HERO_BOX.right) / 2, HERO_BOX.ground + bob);
+    ctx.rotate(rock);
+    ctx.scale(sx, sy);
+    if (o.bigly) {
+      // cheeseburger time: he glows gold
+      ctx.shadowColor = "rgba(255,212,71,0.95)";
+      ctx.shadowBlur = 14 + Math.sin(t * 10) * 6;
+    }
+    ctx.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(pic, -w / 2, -h, w, h);
     ctx.restore();
   }
 
@@ -835,16 +877,20 @@
 
   // ---------- title and menus ----------
 
-  // The title picture (the player's own art), loaded once. Until it has
-  // loaded, or if it cannot, the drawn hero stands in for it.
-  var art = { title: null };
-  if (typeof Image !== "undefined") {
+  // The pictures (the player's own art), loaded once: the title picture,
+  // and the hero cut out of it. Until one has loaded, or if it cannot, the
+  // drawn hero stands in for it.
+  var art = { title: null, hero: null };
+  function loadArt(key, src) {
+    if (typeof Image === "undefined") return;
     try {
       var pic = new Image();
-      pic.onload = function () { if (pic.naturalWidth) art.title = pic; };
-      pic.src = "art/hair-force-one.webp?v=1";
+      pic.onload = function () { if (pic.naturalWidth) art[key] = pic; };
+      pic.src = src;
     } catch (e) { /* no picture */ }
   }
+  loadArt("title", "art/hair-force-one.webp?v=1");
+  loadArt("hero", "art/hero.webp?v=1");
 
   function title(ctx, info, t) {
     var bg = ctx.createLinearGradient(0, 0, 0, 540);
@@ -929,7 +975,7 @@
 
   HF.render = {
     TILE: TILE, FX: FX, FY: FY, THEMES: THEMES,
-    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art,
+    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art, HERO_BOX: HERO_BOX,
     newsLines: newsLines, NEWS_W: NEWS_W
   };
 })();

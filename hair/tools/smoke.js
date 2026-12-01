@@ -141,6 +141,31 @@ function makePad() {
     frames(5);
     check("the title draws the picture", ui.screen === "title" && w.HF.render.art.title.width > 0);
   }
+
+  // The hero picture, cut from the title art, drawn sharp in the maze.
+  const heroRef = (fs.readFileSync(path.join(ROOT, "js", "render.js"), "utf8").match(/loadArt\("hero",\s*"(art\/[^"?]+)/) || [])[1];
+  const heroFile = heroRef && path.join(ROOT, heroRef);
+  check("the hero picture the page asks for is in the folder", !!heroFile && fs.existsSync(heroFile), heroRef);
+  let heroPic = null;
+  if (heroFile && fs.existsSync(heroFile)) {
+    heroPic = await loadImage(fs.readFileSync(heroFile));
+    check("and it is small, but sharp enough for a TV", fs.statSync(heroFile).size < 60 * 1024 &&
+      heroPic.width >= 300 && heroPic.width > heroPic.height,
+      fs.statSync(heroFile).size + " bytes, " + heroPic.width + "x" + heroPic.height);
+    w.HF.render.art.hero = heroPic;
+  }
+  // Watch the hero picture being drawn, and which way he faces.
+  const gctx = w.document.getElementById("game").getContext("2d");
+  const realDraw = gctx.drawImage.bind(gctx);
+  const heroDraws = { n: 0, facing: 0, glow: 0, w: 0 };
+  gctx.drawImage = function (img, ...rest) {
+    const m = heroPic && img === heroPic ? gctx.getTransform() : null;
+    if (m && Math.hypot(m.a, m.b) > 1.5) {      // the hero himself, not the little lives along the side
+      heroDraws.n++; heroDraws.facing = Math.sign(m.a); heroDraws.glow = gctx.shadowBlur;
+      heroDraws.w = Math.hypot(m.a, m.b) * rest[2];
+    }
+    return realDraw(img, ...rest);
+  };
   frames(100);   // let the little hero slide along the coins a way
   shot("01-title");
   const newsCtx = w.document.getElementById("game").getContext("2d");
@@ -172,9 +197,13 @@ function makePad() {
   const x0 = g.player.x;
   pad.set(14, true); frames(40); pad.set(14, false); frames(1);
   check("D-pad left runs left", g.player.x < x0 - 2, "moved " + (g.player.x - x0).toFixed(2));
+  check("the hero is drawn from his picture, facing left", heroDraws.n > 0 && heroDraws.facing === -1, JSON.stringify(heroDraws));
+  check("and big enough to read on a TV (about two tiles wide, in full pixels)", heroDraws.w >= 80 && heroDraws.w <= 110,
+    heroDraws.w.toFixed(1) + " px");
   check("and picks up gold", g.score > 0 && g.coinsLeft < g.maze.coins);
   pad.axes[0] = 0.9; frames(20); pad.axes[0] = 0; frames(1);
   check("left stick turns round", g.player.dx === 1);
+  check("and the picture turns with him", heroDraws.facing === 1);
   const yBefore = g.player.y, xBefore = g.player.x;
   pad.axes[0] = 0.2; pad.axes[1] = 0.2; frames(3); pad.axes[0] = 0; pad.axes[1] = 0;
   check("small stick drift changes nothing", g.player.dx === 1 && g.player.y === yBefore && g.player.x >= xBefore);
@@ -285,10 +314,10 @@ function makePad() {
   frames(2);
   check("a cheeseburger goes bigly", gb.bigly > 0 && gb.chasers.some((c) => c.state === "flee"));
   check("and the music switches to its cheeseburger loop", tune() === "bigly");
+  check("the hero grows and glows gold", heroDraws.glow > 0 && heroDraws.w > 110, JSON.stringify(heroDraws));
   check("sinking under the clip", app.music.state().ducked === true);
-  const biglyFits = w.HF.quotes.fitFor("bigly");
-  check("and plays a clip that fits, with its bubble", played.length === 1 && !!ui.quote &&
-    biglyFits.indexOf(ui.quote.q.id) >= 0 && played[0].src === ui.quote.q.clip.src, ui.quote && ui.quote.q.id);
+  check("and plays one of your clips at random, with its bubble", played.length === 1 && !!ui.quote &&
+    ui.quote.q.id !== "winning" && played[0].src === ui.quote.q.clip.src, ui.quote && ui.quote.q.id);
   const base = played.length;
   const runner = gb.chasers.find((c) => c.state === "flee");
   runner.x = gb.player.x; runner.y = gb.player.y; runner.dx = 0; runner.dy = 0;
@@ -336,8 +365,8 @@ function makePad() {
   // level, a quiet one turned up. There is no computer voice: a recording
   // that will not play stays quiet.
   const QL = w.HF.quotes.LIST, byId = (id) => QL.find((q) => q.id === id);
-  check("every line is one of your 37 recordings", QL.length === 37 && QL.every((q) => q.clip) &&
-    !byId("windmill") && !byId("barbie"));
+  check("every line is one of your 36 recordings, none from lip reading", QL.length === 36 && QL.every((q) => q.clip) &&
+    !byId("windmill") && !byId("barbie") && !byId("important"));
   let n = played.length;
   w.HF.audio.say(byId("choked"));
   const choked = played[n];
@@ -363,14 +392,14 @@ function makePad() {
     w.HF.quotes.credit(byId("gabe")) === "\u2014 from your clips");
   ui.quote = null;
 
-  // A bonus item and a brick pile play a clip too; the covfefe bonus plays
-  // the covfefe one (unless that just played).
+  // A bonus item and a brick pile play a random clip too, never the one
+  // kept for clearing a stage.
   const ptx = Math.round(gb.player.x), pty = Math.round(gb.player.y);
   let pn = played.length;
   gb.bonus = { x: ptx, y: pty, t: 5, kind: "covfefe" };
   frames(2);
-  check("the covfefe bonus plays I hear covfefe", played.length === pn + 1 && !!ui.quote &&
-    played[pn].src === ui.quote.q.clip.src && (ui.quote.q.id === "hearcovfefe" || lastDealt.id === "hearcovfefe"),
+  check("a bonus item plays a random clip", played.length === pn + 1 && !!ui.quote &&
+    played[pn].src === ui.quote.q.clip.src && ui.quote.q.id !== "winning" && ui.quote.q !== lastDealt,
     ui.quote && ui.quote.q.id);
   pn = played.length;
   gb.maze.item[pty * gb.maze.W + ptx] = 3;
@@ -399,7 +428,7 @@ function makePad() {
   tap(0);
   check("A plays again", ui.screen === "game" && ui.game !== gb);
 
-  // Clearing a stage plays a clip that fits: winning, and so on.
+  // Clearing a stage plays "win so much", kept for it alone.
   const gc = ui.game;
   gc.invincible = true;
   for (let i = 0; i < 600 && gc.mode !== "play"; i++) frames(1);
@@ -408,8 +437,8 @@ function makePad() {
   gc.maze.item[ci] = 1; gc.coinsLeft = 1;
   pn = played.length;
   frames(2);
-  check("clearing a stage plays a clip that fits", gc.mode === "clear" && played.length === pn + 1 && !!ui.quote &&
-    w.HF.quotes.fitFor("clear").indexOf(ui.quote.q.id) >= 0, gc.mode + " " + (ui.quote && ui.quote.q.id));
+  check("clearing a stage plays win so much", gc.mode === "clear" && played.length === pn + 1 && !!ui.quote &&
+    ui.quote.q.id === "winning" && played[pn].src === ui.quote.q.clip.src, gc.mode + " " + (ui.quote && ui.quote.q.id));
   shot("09-clear");
   check("the music stops for the stage clear", tune() === null);
   frames(Math.ceil(E.C.CLEAR_TIME * 60) + 3);

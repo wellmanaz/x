@@ -26,7 +26,6 @@ test("the quotes keep their sources; captions that may not be Trump don't say th
   assert.equal(Q.credit(Q.LIST.find((q) => q.id === "grab")), "— Donald Trump, Access Hollywood tape, recorded 2005");
   assert.equal(Q.credit(Q.LIST.find((q) => q.id === "fired")), "— Donald Trump");
   assert.equal(Q.credit(Q.LIST.find((q) => q.id === "gabe")), "— from your clips");
-  assert.equal(Q.credit(Q.LIST.find((q) => q.id === "important")), "— Bad Lip Reading");
 });
 
 test("every recording in the clips folder is used once, and every clip is there", () => {
@@ -45,8 +44,9 @@ test("every recording in the clips folder is used once, and every clip is there"
 test("every line has a recording: nothing is left to a computer voice", () => {
   Q.LIST.forEach((q) => assert.ok(q.clip && q.clip.src, q.id + " has no recording"));
   for (const id of ["grab", "fifth", "words"]) assert.ok(Q.LIST.find((q) => q.id === id).clip, id + " has its recording");
-  for (const id of ["windmill", "covfefe", "wall", "barbie"]) assert.ok(!Q.LIST.some((q) => q.id === id), id + " should be gone");
+  for (const id of ["windmill", "covfefe", "wall", "barbie", "important"]) assert.ok(!Q.LIST.some((q) => q.id === id), id + " should be gone");
   assert.ok(!Q.CLIPS.barbie, "the Barbie Girl clip is gone");
+  assert.ok(!Object.values(Q.CLIPS).some((c) => /lip-reading/.test(c.src)), "no lip-reading clips");
 });
 
 test("each line stays up long enough to read, and not forever", () => {
@@ -59,43 +59,43 @@ test("each line stays up long enough to read, and not forever", () => {
   });
 });
 
-test("every moment's fitting clips are real lines", () => {
-  const ids = new Set(Q.LIST.map((q) => q.id));
-  const all = [];
-  for (const [moment, v] of Object.entries(Q.MOMENTS)) {
-    if (!v) continue;
-    if (Array.isArray(v)) all.push(...v);
-    else for (const k of Object.keys(v)) all.push(...Q.fitFor(moment, k));
+test("clearing a stage always plays win so much, and nothing else ever does", () => {
+  assert.deepEqual(Q.RESERVED, { clear: "winning" });
+  assert.ok(Q.LIST.some((q) => q.id === "winning"));
+  const next = Q.dealer();
+  for (let i = 0; i < 300; i++) {
+    assert.equal(next("clear").id, "winning");
+    for (const m of ["fire", "bigly", "bonus", "bricks"]) assert.notEqual(next(m).id, "winning", m);
   }
-  all.forEach((id) => assert.ok(ids.has(id), id));
-  assert.deepEqual(Q.fitFor("bonus", "covfefe"), ["hearcovfefe"]);
-  assert.deepEqual(Q.fitFor("bonus", "steak"), []);
-  assert.deepEqual(Q.fitFor("bricks"), []);
 });
 
-test("each moment gets a clip that fits it, and never the same clip twice in a row", () => {
+test("every other moment gets a random clip: all of them come round, never twice in a row", () => {
+  const others = Q.LIST.filter((q) => q.id !== "winning");
+  const moments = ["fire", "bigly", "bonus", "bricks"];
+  // Random, not a fixed order: two decks dealt from different seeds differ.
+  const deal = (seed) => {
+    const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const next = Q.dealer(rng);
+    return Array.from({ length: others.length }, (_, i) => next(moments[i % 4]).id).join();
+  };
+  assert.notEqual(deal(11), deal(12));
   let seed = 11;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   const next = Q.dealer(rng);
-  const clear = new Set(Q.fitFor("clear")), bigly = new Set(Q.fitFor("bigly"));
-  for (let i = 0; i < 20; i++) {
-    assert.ok(clear.has(next("clear").id), "clear");
-    assert.ok(bigly.has(next("bigly").id), "bigly");
-  }
-  assert.equal(next("bonus", "covfefe").id, "hearcovfefe");
-  assert.notEqual(next("bonus", "covfefe").id, "hearcovfefe", "its only fit just played: any other");
-  const moments = [["fire"], ["bigly"], ["bonus", "covfefe"], ["bonus", "trophy"], ["bonus", "goldbar"], ["bonus", "steak"], ["bricks"], ["clear"]];
+  // The same moment, again and again, still gets a different clip each time.
+  const bigly = new Set();
+  for (let i = 0; i < others.length; i++) bigly.add(next("bigly").id);
+  assert.equal(bigly.size, others.length, "a cheeseburger gets every clip in turn, not a few");
   let last = null;
   const seen = new Set();
   for (let i = 0; i < 2000; i++) {
-    const [m, k] = moments[Math.floor(rng() * moments.length)];
-    const q = next(m, k);
+    const q = next(moments[Math.floor(rng() * moments.length)]);
     assert.ok(q && q.clip, "always one of your clips");
-    assert.notEqual(q, last, "same clip twice in a row at " + i + " (" + m + ")");
+    assert.notEqual(q, last, "same clip twice in a row at " + i);
     last = q;
     seen.add(q.id);
   }
-  assert.equal(seen.size, Q.LIST.length, "every clip comes round");
+  assert.equal(seen.size, others.length, "every clip comes round");
 });
 
 test("lines are dealt like cards: all of them before any comes round again, never twice in a row", () => {

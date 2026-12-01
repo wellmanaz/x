@@ -2,11 +2,11 @@
  * Every line is one of your recordings in the clips folder; there is no
  * computer voice. The first three are Donald Trump quotes with where they
  * came from. The rest are captions taken from each file's name; the ones
- * that may not be Trump himself say "from your clips" (or who made them)
- * in place of his name. The hero says one when he fires a chaser, eats a
- * cheeseburger, a bonus item or a brick pile, and when he clears a stage
- * (see MOMENTS). Settings > Quotes plays them, shows the bubble only, or
- * turns them off.
+ * that may not be Trump himself say "from your clips" in place of his name.
+ * The hero says one when he fires a chaser, eats a cheeseburger, a bonus
+ * item or a brick pile, picked at random each time, and "win so much"
+ * when he clears a stage (see dealer). Settings > Quotes plays them, shows
+ * the bubble only, or turns them off.
  */
 (function (factory) {
   var isNode = typeof module === "object" && module.exports && typeof require === "function";
@@ -43,7 +43,6 @@
     { id: "poor", text: "I just don't want a poor person. Does that make sense?" },
     { id: "mother", text: "I'm a huge fan of your mother." },
     { id: "darling", text: "I don't think so, darling." },
-    { id: "important", text: "I'm important.", credit: "Bad Lip Reading" },
     { id: "bs", text: "Bullshit!", credit: "from your clips" },
     { id: "scent", text: "A woman that looks like that has to have a special scent.", credit: "from your clips" },
     { id: "aroused", text: "Reluctantly aroused.", credit: "from your clips" },
@@ -86,7 +85,6 @@
     poor:        { src: "clips/i-just-don-t-want-a-poor-person-does-that-make-sense.mp3", gain: 0.82, secs: 2.3 },
     mother:      { src: "clips/i-am-huge-fan-of-your-mother-donald-trump-im-a-huge-fan-of-your-mother-your-mother-mom-joke-mothers-day.mp3", gain: 1.08, secs: 3.4 },
     darling:     { src: "clips/i-don-t-think-so-darling-dont-think-so-not-gonna-happen-no-trump.mp3", gain: 0.55, secs: 1.3 },
-    important:   { src: "clips/i-m-important-bad-lip-reading-important-donald-trump-innauguration-cocky-arrogant-trump.mp3", gain: 0.4, secs: 9.1 },
     bs:          { src: "clips/bullshit.mp3", gain: 1.48, secs: 0.9 },
     scent:       { src: "clips/a-woman-that-looks-like-that-has-to-have-special-scent.mp3", gain: 0.59, secs: 4.0 },
     aroused:     { src: "clips/aroused-reluctantly-aroused-stimulated-hard-to-get-it-aroused-impotence-potus-aroused.mp3", gain: 1.07, secs: 8.6 },
@@ -125,43 +123,24 @@
     return "\u2014 Donald Trump" + (q.source ? ", " + q.source : "");
   }
 
-  // Which recordings fit which moment, by line id, where the file names make
-  // it clear. A moment with none here, or whose only fit just played, gets
-  // any of them.
-  var MOMENTS = {
-    fire: null,                                     // firing a chaser
-    bigly: ["chosen", "important", "brain"],        // a cheeseburger
-    bonus: {                                        // the bonus item, by kind
-      covfefe: ["hearcovfefe"],
-      trophy: ["winning", "chosen"],
-      goldbar: ["poor"],
-      steak: null
-    },
-    bricks: null,                                   // a brick pile
-    clear: ["winning", "poorly", "chosen"]          // the last coin of a stage
-  };
+  // Lines kept for one moment alone, and never dealt at any other.
+  var RESERVED = { clear: "winning" };     // the last coin of a stage
 
-  function fitFor(moment, kind) {
-    var ids = MOMENTS[moment];
-    if (ids && !Array.isArray(ids)) ids = ids[kind] || null;
-    return ids || [];
-  }
-
-  // One line for each moment: one that fits it if there is one, otherwise
-  // the next from the shuffled deck. Never the same line twice in a row.
+  // A line for a moment: the one kept for it, if any; otherwise picked at
+  // random from the shuffled deck of the rest (firing a chaser, a
+  // cheeseburger, a bonus item, a brick pile), so every clip comes round
+  // before any plays again, and never the same one twice in a row.
   function dealer(rng, list) {
-    var lines = list || LIST, deck = picker(rng, lines), last = null;
-    rng = rng || Math.random;
-    return function next(moment, kind) {
-      var fits = [];
-      fitFor(moment, kind).forEach(function (id) {
-        for (var i = 0; i < lines.length; i++) if (lines[i].id === id && lines[i] !== last) fits.push(lines[i]);
-      });
-      var q = fits.length ? fits[Math.floor(rng() * fits.length)] : deck();
-      if (q === last) q = deck();
-      last = q;
-      return q;
-    };
+    var lines = list || LIST, kept = {}, rest = [];
+    for (var m in RESERVED) {
+      for (var i = 0; i < lines.length; i++) if (lines[i].id === RESERVED[m]) kept[m] = lines[i];
+    }
+    lines.forEach(function (q) {
+      for (var m in kept) if (kept[m] === q) return;
+      rest.push(q);
+    });
+    var deck = picker(rng, rest);
+    return function next(moment) { return kept[moment] || deck(); };
   }
 
   // Deals the lines out in a shuffled order and reshuffles when they run
@@ -187,5 +166,5 @@
     };
   }
 
-  return { LIST: LIST, CLIPS: CLIPS, MOMENTS: MOMENTS, fitFor: fitFor, showFor: showFor, credit: credit, picker: picker, dealer: dealer };
+  return { LIST: LIST, CLIPS: CLIPS, RESERVED: RESERVED, showFor: showFor, credit: credit, picker: picker, dealer: dealer };
 });
