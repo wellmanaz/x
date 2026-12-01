@@ -711,6 +711,32 @@
     }
   }
 
+  // The title's latest-update note: "NEW Dec 1:" in yellow, then the note,
+  // over two lines at most (cut with an ellipsis if it would need more).
+  var NEWS_W = 386;
+  function newsLines(ctx, n, maxW) {
+    if (!n || !n.text) return [];
+    var label = "NEW" + (n.date ? " " + n.date : "") + ":";
+    ctx.font = "bold 15px " + FONT;
+    var indent = ctx.measureText(label + " ").width;
+    ctx.font = "normal 15px " + FONT;
+    var words = String(n.text).split(/\s+/), lines = [], line = "", room = maxW - indent;
+    for (var i = 0; i < words.length; i++) {
+      var tryLine = line ? line + " " + words[i] : words[i];
+      if (line && ctx.measureText(tryLine).width > room) {
+        lines.push(line); line = words[i]; room = maxW;
+        if (lines.length === 2) break;
+      } else line = tryLine;
+    }
+    if (lines.length < 2 && line) lines.push(line);
+    else if (lines.length === 2 && i < words.length) {
+      var last = lines[1];
+      while (last && ctx.measureText(last + "\u2026").width > maxW) last = last.replace(/\s*\S+$/, "");
+      lines[1] = last + "\u2026";
+    }
+    return lines.map(function (s, k) { return { label: k === 0 ? label : null, indent: k === 0 ? indent : 0, text: s }; });
+  }
+
   // ---------- the hero's speech bubble ----------
 
   function wrapLines(ctx, s, maxW) {
@@ -842,10 +868,16 @@
       if (Math.floor(t * 2) % 2 === 0) outlined(ctx, "Press A to start", cx, 282, 32, "#fff");
       text(ctx, "HIGH SCORE " + pad(info.hi || 0, 6), cx, 318, 20, "#ffd447", "center", "bold", MONO);
       // how to play
-      var y = 360, ix = 562;
+      var y = 350, ix = 562;
       burger(ctx, ix, y - 6, t); text(ctx, "Cheeseburger: go BIGLY and fire them all", ix + 20, y, 16, "#fff", "left", "normal");
-      bricksIcon(ctx, ix, y + 26, 1); text(ctx, "A: drop a brick wall behind you", ix + 20, y + 30, 16, "#fff", "left", "normal");
-      coin(ctx, ix, y + 54); text(ctx, "Pick up every gold coin to clear a stage", ix + 20, y + 60, 16, "#fff", "left", "normal");
+      bricksIcon(ctx, ix, y + 22, 1); text(ctx, "A: drop a brick wall behind you", ix + 20, y + 26, 16, "#fff", "left", "normal");
+      coin(ctx, ix, y + 46); text(ctx, "Pick up every gold coin to clear a stage", ix + 20, y + 52, 16, "#fff", "left", "normal");
+      // the latest update
+      newsLines(ctx, info.news, NEWS_W).forEach(function (ln, i) {
+        var ly = y + 82 + i * 18;
+        if (ln.label) text(ctx, ln.label, ix - 8, ly, 15, "#ffd447", "left", "bold");
+        text(ctx, ln.text, ix - 8 + ln.indent, ly, 15, "#e8ebff", "left", "normal");
+      });
       text(ctx, "Menu: settings     B: back to games", 480, 512, 18, "#c9cde6", "center", "normal");
       text(ctx, "Controller not responding? Hold the Menu button and pick “Use game controls”.", 480, 532, 13, "#8a8fae", "center", "normal");
     }
@@ -884,6 +916,7 @@
 
   HF.render = {
     TILE: TILE, FX: FX, FY: FY, THEMES: THEMES,
-    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art
+    frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art,
+    newsLines: newsLines, NEWS_W: NEWS_W
   };
 })();

@@ -150,6 +150,7 @@
     ui.overT = 0;
     ui.newHigh = false;
     input.forget();
+    input.claim();
     ui.intro = ++introN;
     // The music opens with its own fanfare; without it, a little jingle.
     if (!settings.music) A.play("start");
@@ -275,7 +276,7 @@
 
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
-    var info = { hi: ui.hi, popups: ui.popups, quote: ui.quote, menuOpen: !!ui.menu };
+    var info = { hi: ui.hi, popups: ui.popups, quote: ui.quote, menuOpen: !!ui.menu, news: HF.NEWS };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
     } else {

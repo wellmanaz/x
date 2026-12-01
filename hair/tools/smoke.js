@@ -143,6 +143,12 @@ function makePad() {
   }
   frames(100);   // let the little hero slide along the coins a way
   shot("01-title");
+  const newsCtx = w.document.getElementById("game").getContext("2d");
+  const news = w.HF.render.newsLines(newsCtx, w.HF.NEWS, w.HF.render.NEWS_W);
+  check("the title shows the latest update, whole, in two lines at most", news.length >= 1 && news.length <= 2 &&
+    !/\u2026$/.test(news[news.length - 1].text) && news[0].label.indexOf(w.HF.NEWS.date) > 0,
+    JSON.stringify(news));
+  check("the page asks Edge for the controller as it loads", w.navigator.gamepadInputEmulation === "gamepad");
 
   // The A press that opened the page is still held when the pad appears.
   pad.set(0, true);
@@ -151,8 +157,10 @@ function makePad() {
   check("a held A from the launcher does not start a game", ui.screen === "title");
   pad.set(0, false);
   frames(2);
+  w.navigator.gamepadInputEmulation = "mouse";   // as if Edge had taken it back
   tap(0);
   check("A starts a game", ui.screen === "game" && ui.game && ui.game.mode === "ready");
+  check("and the game asks for the controller again", w.navigator.gamepadInputEmulation === "gamepad");
   check("the music opens with its fanfare", tune() === "intro");
   shot("02-ready");
   frames(Math.ceil(E.C.READY_TIME * 60) + 5);

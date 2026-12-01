@@ -153,3 +153,10 @@ test("no sound, no music; turning Sound off stops the wail", () => {
   for (let i = 0; i < 20; i++) { c.currentTime += 0.1; p.update(M.want(play()), false); }
   assert.equal(c.log.osc.length, made, "nothing new while off");
 });
+
+test("the title's latest-update note is there and short", () => {
+  const NEWS = require("../js/news.js");
+  assert.ok(NEWS.date && NEWS.text, "date and text");
+  assert.ok(NEWS.text.length <= 130, NEWS.text.length + " characters");
+  assert.ok(!/[<>]/.test(NEWS.text));
+});

@@ -6,6 +6,10 @@
  * Keyboard: arrows / WASD, Space Z Enter = A, Esc Backspace = B, P = Menu.
  * Edge can also send "Gamepad..." key names; those are ignored while the
  * Gamepad API is already delivering the same pad.
+ * Edge on Xbox steers its own cursor with the pad unless a page asks for
+ * the pad itself (navigator.gamepadInputEmulation = "gamepad"). The game
+ * asks as the page loads and again as each game starts; browsers that do
+ * not know the setting ignore it.
  */
 (function () {
   "use strict";
@@ -39,6 +43,12 @@
     var clickQueued = false;
 
     function now() { return win.performance && win.performance.now ? win.performance.now() : Date.now(); }
+
+    // Ask Edge on Xbox to hand the controller to the game.
+    function claim() {
+      try { nav.gamepadInputEmulation = "gamepad"; } catch (e) { /* not this browser */ }
+    }
+    claim();
 
     function padIsTalking(key) {
       return key.indexOf("Gamepad") === 0 && now() - lastPadActivity < 400;
@@ -139,6 +149,7 @@
     return {
       poll: poll,
       forget: forget,
+      claim: claim,
       click: function () { clickQueued = true; }
     };
   }
