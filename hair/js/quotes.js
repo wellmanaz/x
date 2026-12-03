@@ -42,13 +42,6 @@
     { id: "poor", text: "I just don't want a poor person. Does that make sense?" },
     { id: "mother", text: "I'm a huge fan of your mother." },
     { id: "darling", text: "I don't think so, darling." },
-    { id: "bs", text: "Bullshit!" },
-    { id: "scent", text: "A woman that looks like that has to have a special scent." },
-    { id: "aroused", text: "Reluctantly aroused." },
-    { id: "toupee", text: "I don't wear a toupee." },
-    { id: "shoes", text: "I spent a long time making my shoes beautiful." },
-    { id: "poopoo", text: "I want to go to the toilet and do a poo-poo." },
-    { id: "kiss", text: "Kiss my robustly healthy ass cheeks until they're raw and bleeding from exhaustion." },
     { id: "raccoon", text: "What's the difference between a wet raccoon and Donald Trump's hair?" },
     { id: "bingbong", text: "Bing bong!" },
     { id: "bingremix", text: "Bing bong! Bing bong!" },
@@ -84,19 +77,11 @@
     poor:        { src: "clips/i-just-don-t-want-a-poor-person-does-that-make-sense.mp3", gain: 0.82, secs: 2.3 },
     mother:      { src: "clips/i-am-huge-fan-of-your-mother-donald-trump-im-a-huge-fan-of-your-mother-your-mother-mom-joke-mothers-day.mp3", gain: 1.08, secs: 3.4 },
     darling:     { src: "clips/i-don-t-think-so-darling-dont-think-so-not-gonna-happen-no-trump.mp3", gain: 0.55, secs: 1.3 },
-    bs:          { src: "clips/bullshit.mp3", gain: 1.48, secs: 0.9 },
-    scent:       { src: "clips/a-woman-that-looks-like-that-has-to-have-special-scent.mp3", gain: 0.59, secs: 4.0 },
-    aroused:     { src: "clips/aroused-reluctantly-aroused-stimulated-hard-to-get-it-aroused-impotence-potus-aroused.mp3", gain: 1.07, secs: 8.6 },
-    toupee:      { src: "clips/i-don-t-wear-a-toupe.mp3", gain: 0.39, secs: 1.6 },
-    shoes:       { src: "clips/i-spent-a-long-time-making-my-shoes-beautiful.mp3", gain: 0.47, secs: 4.9 },
-    poopoo:      { src: "clips/i-want-to-go-to-the-toilet-and-do-a-poo-poo.mp3", gain: 2.45, secs: 3.3 },
-    kiss:        { src: "clips/kiss-my-robustly-healthy-asscheeks-until-they-re-raw-and-bleeding-from-exhaustion.mp3", gain: 0.49, secs: 5.0 },
     raccoon:     { src: "clips/what-s-the-difference-between-a-wet-raccoon-and-donald-trump-s-hair-trump-a-wet-raccoon-doesnt-have-7-billion-fucking-do.mp3", gain: 0.45, secs: 13.0 },
     bingbong:    { src: "clips/trump-bing-bong-mario.mp3", gain: 0.5, secs: 10.4 },
     bingremix:   { src: "clips/bing-bong-remix.mp3", gain: 0.48, secs: 10.1 },
     gabe:        { src: "clips/gabe-the-dog-mario.mp3", gain: 0.89, secs: 30.2 },
     cheer:       { src: "clips/trump-obama-cheerleader.mp3", gain: 1.2, secs: 13.4 }
-
   };
 
   LIST.forEach(function (q) {

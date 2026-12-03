@@ -475,8 +475,12 @@ function makePad() {
   // level, a quiet one turned up. There is no computer voice: a recording
   // that will not play stays quiet.
   const QL = w.HF.quotes.LIST, byId = (id) => QL.find((q) => q.id === id);
-  check("every line is one of your 36 recordings, none from lip reading", QL.length === 36 && QL.every((q) => q.clip) &&
-    !byId("windmill") && !byId("barbie") && !byId("important"));
+  const PULLED = ["windmill", "barbie", "important", "bs", "scent", "aroused", "toupee", "shoes", "poopoo", "kiss"];
+  const clipFiles = fs.readdirSync(path.join(ROOT, "clips")).filter((f) => f.endsWith(".mp3"));
+  check("every line is one of your 29 recordings, none of the ones you pulled", QL.length === 29 && QL.every((q) => q.clip) &&
+    PULLED.every((id) => !byId(id)), PULLED.filter(byId).join(" "));
+  check("and every recording in the folder is in the mix, with no file missing", clipFiles.length === QL.length &&
+    QL.every((q) => clipFiles.includes(q.clip.src.replace("clips/", ""))));
   let n = played.length;
   w.HF.audio.say(byId("choked"));
   const choked = played[n];
