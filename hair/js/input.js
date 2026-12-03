@@ -14,7 +14,8 @@
  * Gamepad API is already delivering the same pad.
  * device() says which to show directions for: "pad" on an Xbox (its
  * browser says Xbox in its user agent) or once a controller is used on a
- * PC, "keys" on a PC until then, and again whenever a key is pressed.
+ * PC, "keys" on a PC until then, and again whenever a key is pressed there
+ * (an Xbox keeps controller directions: its pad may send keys of its own).
  * Edge on Xbox steers its own cursor with the pad unless a page asks for
  * the pad itself (navigator.gamepadInputEmulation = "gamepad"). The game
  * asks as the page loads and again as each game starts; browsers that do
@@ -80,7 +81,7 @@
       if (!k) return;
       e.preventDefault();
       if (padIsTalking(e.key)) return;
-      if (e.key.indexOf("Gamepad") !== 0) device = "keys";
+      if (!onXbox && e.key.indexOf("Gamepad") !== 0) device = "keys";
       if (ESC_KEYS[e.key]) k = "esc";
       if (!e.repeat) keyPressed[k] = true;
       keyHeld[k] = true;

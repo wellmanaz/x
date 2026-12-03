@@ -8,7 +8,8 @@
  * Gamepad API is already delivering the same pad.
  * device() says which directions to show: "pad" on an Xbox (its browser
  * says Xbox in its user agent) or once a controller is used on a PC,
- * "keys" on a PC until then, and again whenever a key is pressed.
+ * "keys" on a PC until then, and again whenever a key is pressed there
+ * (an Xbox keeps controller directions: its pad may send keys of its own).
  */
 (function () {
   "use strict";
@@ -54,7 +55,7 @@
       if (!k) return;
       e.preventDefault();
       if (padIsTalking(e.key)) return;
-      if (e.key.indexOf("Gamepad") !== 0) device = "keys";
+      if (!onXbox && e.key.indexOf("Gamepad") !== 0) device = "keys";
       if (!e.repeat) keyPressed[k] = true;
       keyHeld[k] = true;
     });

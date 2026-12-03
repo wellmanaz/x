@@ -184,6 +184,11 @@ function makePad() {
     !said2.some((x) => /Use game controls/.test(x)));
   gctx.fillText = realFill; gctx.strokeText = realStroke2;
   const fakeWin = (ua) => ({ navigator: { userAgent: ua, getGamepads: () => [] }, addEventListener() {}, performance: { now: () => 0 } });
+  const xboxWin = { navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0", getGamepads: () => [] }, ls: {},
+    addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }, performance: { now: () => 0 } };
+  const xboxIn = w.HF.input.create(xboxWin);
+  (xboxWin.ls.keydown || []).forEach((f) => f({ key: "ArrowDown", repeat: false, preventDefault() {} }));
+  check("on an Xbox, keys the controller may send keep the controller directions", xboxIn.device() === "pad");
   check("Edge on an Xbox gets controller directions from the start",
     w.HF.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "pad" &&
     w.HF.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "keys");
