@@ -79,13 +79,36 @@ function makePad() {
   check("scripts loaded", !!(app && E && w.DDA.render && w.DDA.input && w.DDA.audio));
   frames(5);
   check("starts on the title screen", ui.screen === "title");
+  // Directions for whoever is playing: a PC with no controller gets the
+  // keyboard's, a controller (or an Xbox) gets the pad's.
+  const gctx = w.document.getElementById("game").getContext("2d");
+  const realFill = gctx.fillText.bind(gctx), realStroke = gctx.strokeText.bind(gctx);
+  let said = [];
+  gctx.fillText = (str, ...r) => { said.push(String(str)); return realFill(str, ...r); };
+  gctx.strokeText = (str, ...r) => { said.push(String(str)); return realStroke(str, ...r); };
+  function drawnOver(n) { said = []; frames(n); return said.slice(); }
+  let saw = drawnOver(70);
   shot("01-title");
+  check("on a PC with no controller the title gives keyboard directions", app.input.device() === "keys" &&
+    saw.includes("Press Enter to start") && saw.some((x) => /Arrows or WASD: walk and climb/.test(x)) &&
+    saw.some((x) => /Space: jump/.test(x)) && saw.some((x) => /Plug it in/.test(x)) &&
+    !saw.includes("Press A to start") && !saw.some((x) => /Use game controls/.test(x)));
+  const fakeWin = (ua) => ({ navigator: { userAgent: ua, getGamepads: () => [] }, addEventListener() {}, performance: { now: () => 0 } });
+  check("Edge on an Xbox gets controller directions from the start",
+    w.DDA.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "pad" &&
+    w.DDA.input.create(fakeWin("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0")).device() === "keys");
 
   // The A press that opened the page is still held when the pad appears.
   pad.set(0, true);
   padOn = true;
   frames(5);
   check("a held A from the launcher does not start a game", ui.screen === "title");
+  check("once the controller is used, the directions switch to it", app.input.device() === "pad");
+  saw = drawnOver(70);
+  check("the title then says Press A, with the controller's buttons", saw.includes("Press A to start") &&
+    saw.some((x) => /Stick or D-pad: walk and climb {5}A: jump {5}Menu: settings {5}B: back to games/.test(x)) &&
+    saw.some((x) => /The keyboard works too/.test(x)) && !saw.includes("Press Enter to start"));
+  shot("01b-title-pad");
   pad.set(0, false);
   frames(2);
   tap(0);
@@ -150,6 +173,8 @@ function makePad() {
   check("Quit to title", ui.screen === "title" && !ui.game);
   tap(9);
   check("Menu on the title opens settings", ui.menu && ui.menu.kind === "settings");
+  saw = drawnOver(2);
+  check("settings name the controller's buttons", saw.some((x) => /A or ◀ ▶: change {3}B: back/.test(x)));
   shot("04-settings");
   tap(1);
   check("B closes settings", !ui.menu && ui.screen === "title");
@@ -159,12 +184,20 @@ function makePad() {
   frames(30);
   key(" "); frames(2); key(" ", "keyup");
   check("Space starts a game from the keyboard", ui.screen === "game");
+  check("a key press switches the directions to the keyboard", app.input.device() === "keys");
+  saw = drawnOver(2);
+  check("the side panel shows the keys while playing on the keyboard", saw.includes("Space") && saw.includes("Arrows / WASD") &&
+    saw.includes("Esc") && !saw.includes("Stick / D-pad"));
+  shot("02b-keys-panel");
   frames(Math.ceil(E.C.READY_TIME * 60) + 5);
   const kx = ui.game.player.x;
   key("ArrowRight"); frames(20); key("ArrowRight", "keyup"); frames(1);
   check("arrow keys walk", ui.game.player.x > kx + 10);
   key("Escape"); frames(2);
   check("Esc pauses", ui.screen === "pause");
+  saw = drawnOver(2);
+  check("the pause menu says Enter and Esc on the keyboard", saw.some((x) => /Enter: choose {3}Esc: back/.test(x)) ||
+    saw.some((x) => /Difficulty and lives apply/.test(x)));
   key("Escape"); frames(2);
   check("Esc resumes", ui.screen === "game");
   padOn = true;
@@ -182,6 +215,8 @@ function makePad() {
   gg.player.state = "fall"; gg.player.fallFrom = 0; gg.player.y = 600; gg.player.vy = 10;
   frames(Math.ceil((E.C.DYING_TIME + 2) * 60));
   check("losing the last life shows Game Over", ui.screen === "over");
+  saw = drawnOver(2);
+  check("game over names the controller's buttons", saw.includes("A: play again     B: title"));
   shot("05-game-over");
   tap(0);
   check("A plays again", ui.screen === "game" && ui.game !== gg);

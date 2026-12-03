@@ -75,7 +75,7 @@
     } else {
       m.title = "SETTINGS";
       m.rows = settingRows().concat([{ id: "back", label: "Back" }]);
-      m.hint = "A: change   B: back";
+      m.hint = null;                     // the controls for this pad or keyboard
     }
     if (m.index >= m.rows.length) m.index = m.rows.length - 1;
   }
@@ -236,14 +236,15 @@
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    var info = { hi: ui.hi, popups: ui.popups, clearBonus: ui.clearBonus, menuOpen: !!ui.menu };
+    var info = { hi: ui.hi, popups: ui.popups, clearBonus: ui.clearBonus, menuOpen: !!ui.menu,
+      device: input.device(), xbox: input.onXbox };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
     } else {
       R.frame(ctx, ui.game, info, ui.t);
-      if (ui.screen === "over") R.gameOver(ctx, { score: ui.game.score, hi: ui.hi, newHigh: ui.newHigh });
+      if (ui.screen === "over") R.gameOver(ctx, { score: ui.game.score, hi: ui.hi, newHigh: ui.newHigh, device: info.device });
     }
-    if (ui.menu) R.menu(ctx, ui.menu);
+    if (ui.menu) R.menu(ctx, ui.menu, info.device);
   }
 
   function frame(nowMs) {
@@ -284,7 +285,7 @@
   });
 
   DDA.app = {
-    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back,
+    ui: ui, settings: settings, input: input, frame: frame, startGame: startGame, back: back,
     leave: function () { leave(); }
   };
 

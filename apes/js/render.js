@@ -492,6 +492,35 @@
     text(ctx, label, x, y + 5, 15, "#fff", "center");
   }
 
+  // A keyboard key, its left edge at x, for the keyboard directions.
+  function keycap(ctx, label, x, y) {
+    ctx.font = "bold 14px sans-serif";
+    var w = Math.max(24, Math.ceil(ctx.measureText(label).width) + 12);
+    ctx.fillStyle = "#3b4a35"; ctx.fillRect(x, y - 12, w, 24);
+    ctx.strokeStyle = "#8fa38a"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y - 11.5, w - 1, 23);
+    text(ctx, label, x + w / 2, y + 5, 14, "#fff", "center");
+    return w;
+  }
+
+  // The directions shown for a controller and for a keyboard.
+  var CONTROLS = {
+    pad: {
+      start: "Press A to start",
+      bottom: "Stick or D-pad: walk and climb     A: jump     Menu: settings     B: back to games",
+      choose: "A: choose   B: back",
+      change: "A or \u25c0 \u25b6: change   B: back",
+      over: "A: play again     B: title"
+    },
+    keys: {
+      start: "Press Enter to start",
+      bottom: "Arrows or WASD: walk and climb     Space: jump     P: settings     Esc: back to games",
+      choose: "Enter: choose   Esc: back",
+      change: "Enter or \u2190 \u2192: change   Esc: back",
+      over: "Enter: play again     Esc: title"
+    }
+  };
+  function controls(device) { return CONTROLS[device] || CONTROLS.pad; }
+
   function hud(ctx, g, info, t) {
     ctx.fillStyle = "#0b0f0a";
     ctx.fillRect(0, 0, FIELD_X, 540);
@@ -527,11 +556,19 @@
     }
 
     var cy = 260;
-    badge(ctx, "A", rx + 12, cy - 6, "#3aa53a"); text(ctx, "Jump", rx + 34, cy, 20, "#fff");
-    text(ctx, "Stick / D-pad", rx, cy + 40, 18, "#fff");
-    text(ctx, "  walk and climb", rx, cy + 64, 18, "#9fb38f");
-    badge(ctx, "≡", rx + 12, cy + 98, "#555"); text(ctx, "Pause", rx + 34, cy + 104, 20, "#fff");
-    badge(ctx, "B", rx + 12, cy + 138, "#c0392b"); text(ctx, "Pause / back", rx + 34, cy + 144, 20, "#fff");
+    if (info.device === "keys") {
+      var kw = keycap(ctx, "Space", rx, cy - 6); text(ctx, "Jump", rx + kw + 10, cy, 20, "#fff");
+      text(ctx, "Arrows / WASD", rx, cy + 40, 18, "#fff");
+      text(ctx, "  walk and climb", rx, cy + 64, 18, "#9fb38f");
+      kw = keycap(ctx, "P", rx, cy + 98); text(ctx, "Pause", rx + kw + 10, cy + 104, 20, "#fff");
+      kw = keycap(ctx, "Esc", rx, cy + 138); text(ctx, "Pause / back", rx + kw + 10, cy + 144, 20, "#fff");
+    } else {
+      badge(ctx, "A", rx + 12, cy - 6, "#3aa53a"); text(ctx, "Jump", rx + 34, cy, 20, "#fff");
+      text(ctx, "Stick / D-pad", rx, cy + 40, 18, "#fff");
+      text(ctx, "  walk and climb", rx, cy + 64, 18, "#9fb38f");
+      badge(ctx, "≡", rx + 12, cy + 98, "#555"); text(ctx, "Pause", rx + 34, cy + 104, 20, "#fff");
+      badge(ctx, "B", rx + 12, cy + 138, "#c0392b"); text(ctx, "Pause / back", rx + 34, cy + 144, 20, "#fff");
+    }
     text(ctx, "Grab the net to", rx, cy + 198, 17, "#9fb38f");
     text(ctx, "bag apes and nuts", rx, cy + 220, 17, "#9fb38f");
   }
@@ -630,14 +667,18 @@
     text(ctx, "Climb the vines. Jump the coconuts. Take back the banana crate.", 480, 232, 20, "#e8f2dc", "center", "normal");
 
     if (!info.menuOpen) {
-      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, "Press A to start", 480, 330, 34, "#fff");
+      var cc = controls(info.device);
+      if (Math.floor(t * 2) % 2 === 0) outlined(ctx, cc.start, 480, 330, 34, "#fff");
       text(ctx, "HIGH SCORE " + pad(info.hi || 0, 6), 480, 372, 22, "#ffd34a", "center");
-      text(ctx, "Menu: settings     B: back to games", 480, 500, 20, "#cfe0c4", "center", "normal");
-      text(ctx, "Controller not responding? Hold the Menu button and pick “Use game controls”.", 480, 526, 15, "#8fa38a", "center", "normal");
+      text(ctx, cc.bottom, 480, 500, 18, "#cfe0c4", "center", "normal");
+      var foot = info.xbox ? "Controller not responding? Hold the Menu button and pick “Use game controls”."
+        : info.device === "keys" ? "Got an Xbox controller? Plug it in and press any button to play with it."
+        : "The keyboard works too: arrows to move, Space to jump.";
+      text(ctx, foot, 480, 526, 15, "#8fa38a", "center", "normal");
     }
   }
 
-  function menu(ctx, m) {
+  function menu(ctx, m, device) {
     ctx.fillStyle = "rgba(0,0,0,0.62)";
     ctx.fillRect(0, 0, 960, 540);
     var w = 480, rowH = 52, h = 110 + m.rows.length * rowH;
@@ -655,7 +696,8 @@
       text(ctx, r.label, x + 36, ry + 30, 22, sel ? "#fff" : "#cfe0c4");
       if (r.value != null) text(ctx, "◀ " + r.value + " ▶", x + w - 36, ry + 30, 22, sel ? "#ffd34a" : "#cfe0c4", "right");
     });
-    text(ctx, m.hint || "A: choose   B: back", 480, y + h - 14, 16, "#8fa38a", "center", "normal");
+    var mc = controls(device);
+    text(ctx, m.hint || (m.kind === "settings" ? mc.change : mc.choose), 480, y + h - 14, 16, "#8fa38a", "center", "normal");
   }
 
   function gameOver(ctx, info) {
@@ -665,11 +707,11 @@
     text(ctx, "SCORE " + pad(info.score, 6), 480, 260, 30, "#fff", "center");
     if (info.newHigh) outlined(ctx, "NEW HIGH SCORE!", 480, 306, 30, "#ffd34a");
     else text(ctx, "HIGH " + pad(info.hi, 6), 480, 300, 24, "#ffd34a", "center");
-    text(ctx, "A: play again     B: title", 480, 400, 24, "#cfe0c4", "center");
+    text(ctx, controls(info.device).over, 480, 400, 24, "#cfe0c4", "center");
   }
 
   DDA.render = {
     FIELD_X: FIELD_X, THEMES: THEMES, FRAMES: FRAMES,
-    frame: frame, title: title, menu: menu, gameOver: gameOver
+    frame: frame, title: title, menu: menu, gameOver: gameOver, CONTROLS: CONTROLS
   };
 })();

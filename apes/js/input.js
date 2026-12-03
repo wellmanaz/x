@@ -6,6 +6,9 @@
  * Keyboard: arrows / WASD, Space Z Enter = A, Esc Backspace = B, P = Menu.
  * Edge can also send "Gamepad..." key names; those are ignored while the
  * Gamepad API is already delivering the same pad.
+ * device() says which directions to show: "pad" on an Xbox (its browser
+ * says Xbox in its user agent) or once a controller is used on a PC,
+ * "keys" on a PC until then, and again whenever a key is pressed.
  */
 (function () {
   "use strict";
@@ -37,6 +40,8 @@
     var lastPadActivity = -Infinity;
     var repeat = { dir: null, next: 0 };
     var clickQueued = false;
+    var onXbox = /xbox/i.test((nav && nav.userAgent) || "");
+    var device = onXbox ? "pad" : "keys";
 
     function now() { return win.performance && win.performance.now ? win.performance.now() : Date.now(); }
 
@@ -49,6 +54,7 @@
       if (!k) return;
       e.preventDefault();
       if (padIsTalking(e.key)) return;
+      if (e.key.indexOf("Gamepad") !== 0) device = "keys";
       if (!e.repeat) keyPressed[k] = true;
       keyHeld[k] = true;
     });
@@ -59,6 +65,7 @@
       keyHeld[k] = false;
     });
     win.addEventListener("blur", function () { keyHeld = {}; });
+    win.addEventListener("gamepadconnected", function () { device = "pad"; });
 
     function readPad(gp) {
       var b = gp.buttons || [], ax = gp.axes || [];
@@ -107,7 +114,7 @@
           for (var bk in cur) if (cur[bk]) st.blocked[bk] = true;
           continue;
         }
-        if (anyDown(cur)) lastPadActivity = now();
+        if (anyDown(cur)) { lastPadActivity = now(); device = "pad"; }
         for (var name in cur) {
           if (!cur[name]) st.blocked[name] = false;
           if (st.blocked[name]) cur[name] = false;
@@ -139,7 +146,9 @@
     return {
       poll: poll,
       forget: forget,
-      click: function () { clickQueued = true; }
+      click: function () { clickQueued = true; },
+      device: function () { return device; },
+      onXbox: onXbox
     };
   }
 
