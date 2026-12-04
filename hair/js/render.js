@@ -648,6 +648,18 @@
       choose: "Enter: choose   Esc: back",
       change: "Enter or \u2190 \u2192: change   Esc: back",
       over: "Enter: play again     Esc: title"
+    },
+    // A phone or tablet: the on-screen controls (touch.js).
+    touch: {
+      start: "Tap to start",
+      walls: "Drop a wall: the brick buttons on the right",
+      wallKeys: { up: "\u25b2", left: "\u25c0", right: "\u25b6", down: "\u25bc" },
+      wallColors: { up: "#b5452c", left: "#b5452c", right: "#b5452c", down: "#b5452c" },
+      pause: "",
+      bottom: "Left thumb: move     Right thumb: drop walls     \u2630: settings",
+      choose: "Tap a row to choose it",
+      change: "Tap a row to change it     \u2715: close",
+      over: "Tap: play again     \u2630: title"
     }
   };
   function controls(device) { return CONTROLS[device] || CONTROLS.pad; }
@@ -662,6 +674,7 @@
     ctx.fillStyle = "#090a12";
     ctx.fillRect(0, 0, FX - 6, 540);
     ctx.fillRect(FX + 25 * TILE + 6, 0, 960 - (FX + 25 * TILE + 6), 540);
+    if (info.device === "touch") { touchHud(ctx, g, info, t, th); return; }
 
     outlined(ctx, "HAIR", 87, 50, 34, "#ffd447");
     outlined(ctx, "FORCE ONE", 87, 80, 22, "#ff5a4e");
@@ -717,6 +730,38 @@
       text(ctx, CHASER_INFO[k].line, rx + 30, cy + 15, 11, "#a9aecb", "left", "normal");
     });
     text(ctx, ck.pause, rx, 520, 13, "#8f95b2", "left", "normal");
+  }
+
+  // On a phone the thumbs' controls cover the lower half of each panel,
+  // so the score and the rest sit higher up, and the panel's how-to (the
+  // buttons, who's chasing) gives way to them.
+  function touchHud(ctx, g, info, t, th) {
+    text(ctx, "SCORE", 20, 26, 15, "#8f95b2");
+    text(ctx, pad(g.score, 6), 20, 52, 28, "#fff", "left", "bold", MONO);
+    text(ctx, "HIGH", 20, 80, 15, "#8f95b2");
+    text(ctx, pad(Math.max(info.hi || 0, g.score), 6), 20, 106, 28, "#ffd447", "left", "bold", MONO);
+    text(ctx, "STAGE " + (g.stageNum + 1), 20, 138, 20, "#fff");
+    text(ctx, g.maze.name.toUpperCase(), 20, 158, 15, th.edge === "#d6a92c" ? "#ffd447" : th.edge);
+    text(ctx, "GOLD LEFT", 20, 188, 15, "#8f95b2");
+    text(ctx, String(g.coinsLeft), 20, 212, 24, "#ffd447", "left", "bold", MONO);
+    text(ctx, "LIVES", 20, 238, 15, "#8f95b2");
+    for (var i = 0; i < Math.min(g.lives, 5); i++) hero(ctx, 34 + i * 31, 262, 1, null, t, { scale: 0.5 });
+
+    var rx = FX + 25 * TILE + 22;
+    text(ctx, "BRICKS", rx, 26, 15, "#8f95b2");
+    for (var b = 0; b < E.C.MAX_BRICKS; b++) {
+      var bx = rx + 10 + (b % 3) * 24, by = 48 + Math.floor(b / 3) * 22;
+      ctx.globalAlpha = b < g.bricks ? 1 : 0.18;
+      bricksIcon(ctx, bx, by, 1);
+      ctx.globalAlpha = 1;
+    }
+    if (g.bigly > 0) {
+      var warn = g.bigly < E.C.BIGLY_WARN;
+      if (!warn || Math.floor(t * 6) % 2 === 0) outlined(ctx, "BIGLY!", rx + 66, 126, 28, "#ffd447", "center", "#7a1010");
+      ctx.fillStyle = "#2a2440"; ctx.fillRect(rx, 136, 132, 10);
+      ctx.fillStyle = warn ? "#ff5a4e" : "#ffd447";
+      ctx.fillRect(rx, 136, 132 * Math.min(1, g.bigly / E.tuning(g).bigly), 10);
+    }
   }
 
   // ---------- the play field ----------
@@ -898,16 +943,34 @@
       text(ctx, cc.bottom, 480, 512, 18, "#c9cde6", "center", "normal");
       var foot = info.xbox ? "Controller not responding? Hold the Menu button and pick “Use game controls”."
         : info.device === "keys" ? "Got an Xbox controller? Plug it in and press any button to play with it."
+        : info.device === "touch" ? "Hold your phone sideways. A controller or keyboard works too."
         : "The keyboard works too: arrows to move, I J K L to drop a wall.";
       text(ctx, foot, 480, 532, 13, "#8a8fae", "center", "normal");
     }
   }
 
+  // Where a menu's box and rows sit, for drawing it and for a finger on it.
+  function menuLayout(m) {
+    var w = 480, rowH = m.rows.length > 7 ? 46 : 52, h = 110 + m.rows.length * rowH;
+    return { x: 480 - w / 2, y: 270 - h / 2, w: w, h: h, rowH: rowH };
+  }
+
+  // A touch at (lx, ly) on the 960 x 540 screen: the row's number, "box"
+  // for the rest of the box, or "outside".
+  function menuHit(m, lx, ly) {
+    var L = menuLayout(m);
+    if (lx < L.x || lx > L.x + L.w || ly < L.y || ly > L.y + L.h) return "outside";
+    for (var i = 0; i < m.rows.length; i++) {
+      var ry = L.y + 82 + i * L.rowH;
+      if (lx >= L.x + 8 && lx <= L.x + L.w - 8 && ly >= ry - 4 && ly < ry + L.rowH - 4) return i;
+    }
+    return "box";
+  }
+
   function menu(ctx, m, device) {
     ctx.fillStyle = "rgba(0,0,0,0.66)";
     ctx.fillRect(0, 0, 960, 540);
-    var w = 480, rowH = m.rows.length > 7 ? 46 : 52, h = 110 + m.rows.length * rowH;
-    var x = 480 - w / 2, y = 270 - h / 2;
+    var L = menuLayout(m), w = L.w, rowH = L.rowH, h = L.h, x = L.x, y = L.y;
     ctx.fillStyle = "#121633"; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = "#ffd447"; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
     outlined(ctx, m.title, 480, y + 50, 32, "#ffd447");
@@ -938,6 +1001,6 @@
   HF.render = {
     TILE: TILE, FX: FX, FY: FY, THEMES: THEMES,
     frame: frame, title: title, menu: menu, gameOver: gameOver, hero: hero, art: art, HERO_BOX: HERO_BOX, CONTROLS: CONTROLS,
-    newsLines: newsLines, NEWS_W: NEWS_W
+    newsLines: newsLines, NEWS_W: NEWS_W, menuLayout: menuLayout, menuHit: menuHit
   };
 })();

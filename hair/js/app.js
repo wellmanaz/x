@@ -42,6 +42,12 @@
   var introN = 0;
 
   var input = HF.input.create(window);
+  // On a phone: a d-pad and wall buttons beside the maze (touch.js).
+  var touch = HF.touch.create(document, window, canvas, {
+    use: function () { input.useTouch(); },
+    gesture: function () { A.unlock(); }
+  });
+  input.attach(touch);
   var ui = {
     screen: "title",     // title | game | pause | over
     menu: null,          // open menu on top of the title or the game
@@ -129,13 +135,25 @@
     if (inp.nav === "left") { change(row.id, -1); return; }
     if (inp.nav === "right") { change(row.id, 1); return; }
     if (inp.pressed.b || inp.pressed.menu) { closeMenu(); return; }
-    if (inp.pressed.a) {
-      if (change(row.id, 1)) return;
-      A.play("choose");
-      if (row.id === "resume" || row.id === "back") closeMenu();
-      else if (row.id === "restart") { ui.menu = null; startGame(); }
-      else if (row.id === "quit") { ui.menu = null; toTitle(); }
-    }
+    if (inp.pressed.a) choose();
+  }
+
+  // The row picked: a setting steps to its next value, anything else runs.
+  function choose() {
+    var row = ui.menu.rows[ui.menu.index];
+    if (change(row.id, 1)) return;
+    A.play("choose");
+    if (row.id === "resume" || row.id === "back") closeMenu();
+    else if (row.id === "restart") { ui.menu = null; startGame(); }
+    else if (row.id === "quit") { ui.menu = null; toTitle(); }
+  }
+
+  // A finger on a menu: a row is picked as it is touched, and a touch
+  // outside the box closes it.
+  function menuTap(lx, ly) {
+    var hit = R.menuHit(ui.menu, lx, ly);
+    if (hit === "outside") { closeMenu(); A.play("move"); }
+    else if (typeof hit === "number") { ui.menu.index = hit; choose(); }
   }
 
   // ---------- screens ----------
@@ -278,7 +296,7 @@
     if (ui.screen === "game") { updateGame(inp, dt); return; }
     if (ui.screen === "over") {
       if (inp.pressed.a) startGame();
-      else if (inp.pressed.b) toTitle();
+      else if (inp.pressed.b || inp.pressed.menu) toTitle();
     }
   }
 
@@ -301,7 +319,12 @@
     ui.t += dt;
     var inp = input.poll(nowMs);
     if (inp.pressed.a || inp.pressed.b || inp.pressed.x || inp.pressed.y) A.unlock();
+    var byTouch = input.device() === "touch";
+    // A phone turned upright mid-game pauses it; the page asks to be
+    // turned back.
+    if (byTouch && ui.screen === "game" && !ui.menu && touch.portrait()) pause();
     update(inp, dt);
+    touch.show(!byTouch ? "off" : ui.menu ? "menu" : ui.screen);
     playMusic();
     draw();
   }
@@ -322,7 +345,52 @@
 
   // ---------- browser hooks ----------
 
-  canvas.addEventListener("pointerdown", function () { A.unlock(); input.click(); });
+  function byFinger(e) { return e.pointerType === "touch" || e.pointerType === "pen"; }
+  var fullOnLift = false;
+  canvas.addEventListener("pointerdown", function (e) {
+    A.unlock();
+    if (byFinger(e)) {
+      input.useTouch();
+      if (ui.menu) {
+        var r = canvas.getBoundingClientRect();
+        if (r.width && r.height) menuTap((e.clientX - r.left) * 960 / r.width, (e.clientY - r.top) * 540 / r.height);
+        return;
+      }
+      // This tap starts a game: on a phone, go full screen as it lifts.
+      fullOnLift = ui.screen === "title" || ui.screen === "over";
+    }
+    input.click();
+  });
+  // Sound, and full screen, may only start as a finger lifts.
+  canvas.addEventListener("pointerup", function (e) {
+    if (!byFinger(e)) return;
+    A.unlock();
+    if (fullOnLift && input.coarse) fullScreen();
+    fullOnLift = false;
+  });
+
+  // iPhones start sound only as a touch ends.
+  document.addEventListener("touchend", function () { A.unlock(); }, { passive: true });
+
+  // Full screen and sideways, where the phone's browser allows it (not on
+  // an iPhone); otherwise the game just sits in the middle of the page.
+  function fullScreen() {
+    var d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) return;
+    var ask = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!ask) return;
+    function sideways() {
+      try {
+        var o = window.screen && window.screen.orientation;
+        if (o && o.lock) { var p = o.lock("landscape"); if (p && p.catch) p.catch(function () { /* not allowed */ }); }
+      } catch (e) { /* not allowed */ }
+    }
+    try {
+      var p = ask.call(el, { navigationUI: "hide" });
+      if (p && p.then) p.then(sideways, function () { /* not allowed */ });
+      else sideways();
+    } catch (e) { /* not allowed */ }
+  }
 
   // Keep the browser's Back inside the game: it pauses, closes menus, and
   // only leaves for the launcher from the title screen.
@@ -343,7 +411,7 @@
   });
 
   HF.app = {
-    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music, input: input,
+    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music, input: input, touch: touch,
     leave: function () { leave(); }
   };
 

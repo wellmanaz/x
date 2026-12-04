@@ -16,6 +16,10 @@
  * browser says Xbox in its user agent) or once a controller is used on a
  * PC, "keys" on a PC until then, and again whenever a key is pressed there
  * (an Xbox keeps controller directions: its pad may send keys of its own).
+ * Phones and tablets: device() is "touch" when the main pointer is a
+ * finger (or the page is opened with ?touch=1), and as soon as the screen
+ * is touched; touch.js then shows a d-pad and wall buttons, read here
+ * each frame. A key or a controller switches back.
  * Edge on Xbox steers its own cursor with the pad unless a page asks for
  * the pad itself (navigator.gamepadInputEmulation = "gamepad"). The game
  * asks as the page loads and again as each game starts; browsers that do
@@ -62,7 +66,15 @@
     var repeat = { dir: null, next: 0 };
     var clickQueued = false;
     var onXbox = /xbox/i.test((nav && nav.userAgent) || "");
-    var device = onXbox ? "pad" : "keys";
+    var touch = null;
+    // A phone or tablet: a finger is the main pointer and the screen takes
+    // touches. (A PC with a touch screen counts once it is touched.)
+    var coarse = false;
+    try {
+      coarse = !!(win.matchMedia && win.matchMedia("(pointer: coarse)").matches) && (nav.maxTouchPoints || 0) > 0;
+    } catch (e) { coarse = false; }
+    var askedTouch = /[?&]touch=1(&|$)/.test((win.location && win.location.search) || "");
+    var device = onXbox ? "pad" : (coarse || askedTouch) ? "touch" : "keys";
 
     function now() { return win.performance && win.performance.now ? win.performance.now() : Date.now(); }
 
@@ -128,6 +140,7 @@
       pads = {};
       keyHeld = {};
       keyPressed = {};
+      if (touch) touch.forget();
     }
 
     // frameTime: the requestAnimationFrame timestamp (same clock as
@@ -139,6 +152,13 @@
         left: false, right: false, up: false, down: false };
       for (var k in keyPressed) if (keyPressed[k]) pressed[k] = true;
       keyPressed = {};
+      // The on-screen controls: the d-pad's directions, and the wall
+      // buttons as the face buttons they stand for.
+      if (touch) {
+        var tt = touch.take();
+        DIRS.forEach(function (d) { if (tt.held[d]) held[d] = true; });
+        for (var tk in tt.pressed) if (tt.pressed[tk]) pressed[tk] = true;
+      }
 
       var list = nav.getGamepads ? nav.getGamepads() : [];
       var seen = {};
@@ -196,7 +216,12 @@
       claim: claim,
       click: function () { clickQueued = true; },
       device: function () { return device; },
-      onXbox: onXbox
+      // The on-screen controls (touch.js), read with the rest.
+      attach: function (t) { touch = t; },
+      // A finger touched the screen: show the on-screen controls.
+      useTouch: function () { if (!onXbox) device = "touch"; },
+      onXbox: onXbox,
+      coarse: coarse
     };
   }
 

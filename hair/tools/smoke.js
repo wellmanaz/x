@@ -556,6 +556,162 @@ function makePad() {
   tap(1);
   check("B on the title heads back to the launcher", ui.leaving === true);
 
+  // ---- on a phone: the d-pad and wall buttons beside the maze ----
+  ui.leaving = false;
+  padOn = false;
+  frames(2);
+  {
+    const phoneWin = (search, coarse) => ({
+      navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+        getGamepads: () => [], maxTouchPoints: coarse ? 5 : 0 },
+      location: { search: search || "" },
+      matchMedia: (q) => ({ matches: !!coarse && q === "(pointer: coarse)" }),
+      addEventListener() {}, performance: { now: () => 0 }
+    });
+    check("a phone gets touch controls from the start; a PC only with ?touch=1",
+      w.HF.input.create(phoneWin("", true)).device() === "touch" &&
+      w.HF.input.create(phoneWin("", false)).device() === "keys" &&
+      w.HF.input.create(phoneWin("?touch=1", false)).device() === "touch");
+    const d = w.HF.touch.aim;
+    check("the d-pad reads a thumb like a stick: nothing in the middle, both ways near a diagonal",
+      !Object.values(d(5, 5, 90)).some(Boolean) && d(60, -5, 90).right && !d(60, -5, 90).up &&
+      d(50, -50, 90).right && d(50, -50, 90).up && d(-10, 70, 90).down && !d(-10, 70, 90).left);
+  }
+  const T = app.touch, troot = T.root, cv = w.document.getElementById("game");
+  check("off a phone the on-screen controls stay hidden", troot.hidden === true && app.input.device() !== "touch");
+  // A phone held sideways: 844 x 390, the game 693 x 390 in the middle.
+  const setScreen = (vw, vh) => {
+    w.innerWidth = vw; w.innerHeight = vh;
+    const gh = Math.min(vh, vw * 9 / 16), gw = gh * 16 / 9, gl = (vw - gw) / 2, gt = (vh - gh) / 2;
+    cv.getBoundingClientRect = () => ({ left: gl, top: gt, right: gl + gw, bottom: gt + gh, width: gw, height: gh, x: gl, y: gt });
+    w.dispatchEvent(new w.Event("resize"));
+  };
+  setScreen(844, 390);
+  const finger = (el, type, x, y, id) => el.dispatchEvent(new w.PointerEvent(type, {
+    pointerId: id || 7, pointerType: "touch", clientX: x || 0, clientY: y || 0, bubbles: true, cancelable: true, isPrimary: true }));
+  const press = (el, id) => { finger(el, "pointerdown", 0, 0, id); frames(2); finger(el, "pointerup", 0, 0, id); frames(1); };
+  const toScreen = (lx, ly) => { const r = cv.getBoundingClientRect(); return [r.left + lx * r.width / 960, r.top + ly * r.height / 540]; };
+  const menuBtn = troot.querySelector(".hf-menu"), dpad = troot.querySelector(".hf-pad");
+  const wallBtn = (b) => troot.querySelector('.hf-walls button[data-btn="' + b + '"]');
+  {
+    app.input.useTouch();
+    const seen = [];
+    const rf = gctx.fillText.bind(gctx), rs = gctx.strokeText.bind(gctx);
+    gctx.fillText = (str, ...r) => { seen.push(String(str)); return rf(str, ...r); };
+    gctx.strokeText = (str, ...r) => { seen.push(String(str)); return rs(str, ...r); };
+    frames(40);   // "Tap to start" blinks
+    gctx.fillText = rf; gctx.strokeText = rs;
+    shot("20-phone-title");
+    check("touched, the title gives phone directions and shows the settings button", ui.screen === "title" &&
+      seen.includes("Tap to start") && seen.includes("Drop a wall: the brick buttons on the right") &&
+      seen.some((x) => /Left thumb: move/.test(x)) && !troot.hidden && troot.getAttribute("data-mode") === "title" &&
+      menuBtn.textContent === "\u2630");
+    const L = parseFloat(dpad.style.left), S = parseFloat(dpad.style.width), wl = parseFloat(troot.querySelector(".hf-walls").style.left);
+    const maze = toScreen(180, 0)[0], mazeR = toScreen(780, 0)[0];
+    check("the d-pad and the wall buttons sit either side of the maze, thumb-sized", S >= 120 && L >= 0 && L + S <= maze &&
+      wl >= mazeR && wl + S <= 844 && parseFloat(dpad.style.top) + S <= 390, [L, S, wl, maze, mazeR].map(Math.round).join(" "));
+  }
+  {
+    const [x, y] = toScreen(480, 300);
+    finger(cv, "pointerdown", x, y); frames(2); finger(cv, "pointerup", x, y);
+    for (let i = 0; i < 400 && ui.game && ui.game.mode !== "play"; i++) frames(1);
+    check("a tap on the title starts a game, with the d-pad and wall buttons up", ui.screen === "game" &&
+      ui.game.mode === "play" && troot.getAttribute("data-mode") === "game" && menuBtn.textContent === "II");
+  }
+  const gt = ui.game;
+  gt.invincible = true;
+  {
+    const seen = [];
+    const rf = gctx.fillText.bind(gctx);
+    gctx.fillText = (str, ...r) => { seen.push(String(str)); return rf(str, ...r); };
+    frames(1);
+    gctx.fillText = rf;
+    shot("21-phone-play");
+    check("on a phone the side panels keep the score up top and leave the bottom to the thumbs",
+      seen.includes("SCORE") && seen.includes("BRICKS") && !seen.includes("WHO'S CHASING") && !seen.includes("Menu: pause"));
+  }
+  {
+    dpad.getBoundingClientRect = () => ({ left: 10, top: 200, width: 180, height: 180, right: 190, bottom: 380 });
+    const STEP1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const [tx, ty] = standStill(gt);
+    const way = ["left", "right", "up", "down"].find((dd) => E.heroOpen(gt, tx + STEP1[dd][0], ty + STEP1[dd][1]));
+    finger(dpad, "pointerdown", 100 + STEP1[way][0] * 70, 290 + STEP1[way][1] * 70, 3);
+    frames(12);
+    const lit = dpad.querySelector('.arm[data-d="' + way + '"]').classList.contains("on");
+    finger(w, "pointerup", 0, 0, 3);
+    frames(1);
+    check("the d-pad runs him the way the thumb points, and lights that arm", lit &&
+      gt.player.dx === STEP1[way][0] && gt.player.dy === STEP1[way][1] && (gt.player.x !== tx || gt.player.y !== ty), way);
+    const turnTo = ["left", "right", "up", "down"].find((dd) => dd !== way);
+    finger(dpad, "pointerdown", 100, 290, 4);
+    finger(dpad, "pointermove", 100 + STEP1[turnTo][0] * 70, 290 + STEP1[turnTo][1] * 70, 4);
+    const lit2 = dpad.querySelector('.arm[data-d="' + turnTo + '"]').classList.contains("on");
+    finger(dpad, "pointerup", 0, 0, 4);
+    frames(1);
+    check("sliding the thumb round the d-pad changes the way, and lifting it lets go", lit2 &&
+      !dpad.querySelector(".arm.on"));
+  }
+  {
+    const [hx2, hy2] = standStill(gt);
+    gt.bricks = 6; gt.walls = [];
+    const sides = { y: "up", a: "down", x: "left", b: "right" };
+    const step1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const tried = [];
+    for (const b of ["x", "y", "a", "b"]) {
+      const dir = sides[b], dd = step1[dir];
+      const room = E.wallSpot(gt, dir);
+      const n = gt.walls.length;
+      press(wallBtn(b), 9);
+      const w2 = gt.walls[gt.walls.length - 1];
+      const ok = room ? gt.walls.length === n + 1 && w2.x === hx2 + dd[0] && w2.y === hy2 + dd[1] : gt.walls.length === n;
+      tried.push(dir + (room ? ":built" : ":no room") + (ok ? "" : ":WRONG"));
+    }
+    check("each brick button drops a wall on its own side, only where there is room", ui.screen === "game" &&
+      tried.every((t) => !/WRONG/.test(t)) && tried.some((t) => /built/.test(t)), tried.join(" "));
+    const nw = gt.walls.length;
+    const [mx, my] = toScreen(480, 270);
+    finger(cv, "pointerdown", mx, my); frames(2); finger(cv, "pointerup", mx, my);
+    check("a tap on the maze itself drops no wall", gt.walls.length === nw && ui.screen === "game");
+  }
+  press(menuBtn);
+  check("the II button pauses, and turns into a close button", ui.screen === "pause" && ui.menu &&
+    troot.getAttribute("data-mode") === "menu" && menuBtn.textContent === "\u2715");
+  {
+    const m = ui.menu, L = w.HF.render.menuLayout(m), si = m.rows.findIndex((r) => r.id === "sound");
+    const [sx, sy] = toScreen(480, L.y + 82 + si * L.rowH + L.rowH / 2 - 4);
+    finger(cv, "pointerdown", sx, sy); frames(1); finger(cv, "pointerup", sx, sy);
+    check("tapping a menu row picks it", app.settings.sound === false && ui.menu.index === si);
+    finger(cv, "pointerdown", sx, sy); frames(1); finger(cv, "pointerup", sx, sy);
+    check("and again turns it back", app.settings.sound === true);
+    const [ox, oy] = toScreen(60, 40);
+    finger(cv, "pointerdown", ox, oy); frames(2); finger(cv, "pointerup", ox, oy);
+    check("a tap outside the menu closes it and play goes on", ui.screen === "game" && !ui.menu &&
+      troot.getAttribute("data-mode") === "game");
+  }
+  setScreen(390, 844);
+  frames(2);
+  check("turned upright mid-game, it pauses and asks to be turned sideways", ui.screen === "pause" &&
+    troot.classList.contains("portrait"));
+  setScreen(844, 390);
+  frames(1);
+  check("turned back, the note goes and the pause menu waits", ui.screen === "pause" && !troot.classList.contains("portrait"));
+  press(menuBtn);
+  check("the close button resumes", ui.screen === "game" && !ui.menu);
+  {
+    press(menuBtn);
+    const m = ui.menu, L = w.HF.render.menuLayout(m), qi = m.rows.findIndex((r) => r.id === "quit");
+    const [qx, qy] = toScreen(480, L.y + 82 + qi * L.rowH + L.rowH / 2 - 4);
+    finger(cv, "pointerdown", qx, qy); frames(2); finger(cv, "pointerup", qx, qy);
+    check("Quit to title by touch", ui.screen === "title" && !ui.game && troot.getAttribute("data-mode") === "title");
+    press(menuBtn);
+    check("the settings button on the title opens settings", ui.menu && ui.menu.kind === "settings");
+    press(menuBtn);
+    check("and closes them", !ui.menu && ui.screen === "title");
+  }
+  key("ArrowLeft"); frames(1); key("ArrowLeft", "keyup"); frames(1);
+  check("a key press brings the keyboard directions back and hides the touch controls",
+    app.input.device() === "keys" && troot.hidden === true);
+
   // Draw every maze mid-play for a look.
   if (shots) {
     ui.leaving = false;
