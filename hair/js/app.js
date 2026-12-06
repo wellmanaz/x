@@ -27,6 +27,7 @@
   if (settings.lives !== 3 && settings.lives !== 5) settings.lives = 3;
   if (typeof settings.sound !== "boolean") settings.sound = true;
   if (typeof settings.music !== "boolean") settings.music = true;
+  if (typeof settings.vibration !== "boolean") settings.vibration = true;   // phones only
   // Clips (saved as "quotes"): On plays your recordings, Off keeps them
   // quiet. They are sound only, with no text on screen. (A saved "voice"
   // from before the computer voice went is On; a saved "Text only", which
@@ -42,11 +43,12 @@
   var introN = 0;
 
   var input = HF.input.create(window);
-  // On a phone: a d-pad and wall buttons beside the maze (touch.js).
+  // On a phone: swipe steering and a brick pad beside the maze (touch.js).
   var touch = HF.touch.create(document, window, canvas, {
     use: function () { input.useTouch(); },
     gesture: function () { A.unlock(); }
   });
+  touch.setBuzz(settings.vibration);
   input.attach(touch);
   var ui = {
     screen: "title",     // title | game | pause | over
@@ -67,14 +69,20 @@
 
   // ---------- menus ----------
 
-  function settingRows() {
-    return [
+  // phone: add Vibration, for a phone that can buzz (title Settings only,
+  // so the pause menu stays short).
+  function settingRows(phone) {
+    var rows = [
       { id: "difficulty", label: "Difficulty", value: cap(settings.difficulty) },
       { id: "lives", label: "Lives", value: String(settings.lives) },
       { id: "sound", label: "Sound", value: settings.sound ? "On" : "Off" },
       { id: "music", label: "Music", value: settings.music ? "On" : "Off" },
       { id: "quotes", label: "Clips", value: QUOTE_LABELS[settings.quotes] }
     ];
+    if (phone && input.device() === "touch" && touch.canBuzz) {
+      rows.push({ id: "vibration", label: "Vibration", value: settings.vibration ? "On" : "Off" });
+    }
+    return rows;
   }
 
   function openMenu(kind) {
@@ -94,7 +102,7 @@
       m.hint = "Difficulty and lives apply to the next game";
     } else {
       m.title = "SETTINGS";
-      m.rows = settingRows().concat([{ id: "back", label: "Back" }]);
+      m.rows = settingRows(true).concat([{ id: "back", label: "Back" }]);
       m.hint = null;                     // the controls for this pad or keyboard
     }
     if (m.index >= m.rows.length) m.index = m.rows.length - 1;
@@ -111,6 +119,10 @@
       A.setEnabled(settings.sound);
     } else if (id === "music") {
       settings.music = !settings.music;
+    } else if (id === "vibration") {
+      settings.vibration = !settings.vibration;
+      touch.setBuzz(settings.vibration);
+      if (settings.vibration) touch.buzz("build", true);   // a sample
     } else if (id === "quotes") {
       var q = QUOTE_MODES.indexOf(settings.quotes);
       settings.quotes = QUOTE_MODES[(q + dir + QUOTE_MODES.length) % QUOTE_MODES.length];
@@ -216,9 +228,14 @@
     }
   }
 
+  // What a phone feels (Android only; see touch.js). Turns buzz in touch.js.
+  var FEEL = { build: "build", "no-build": "no-build", die: "die", fire: "fire", bigly: "bigly",
+    bonus: "bonus", bricks: "bricks", "extra-life": "life", clear: "clear" };
+
   function events(g) {
     for (var i = 0; i < g.events.length; i++) {
       var e = g.events[i];
+      if (FEEL[e.type]) touch.buzz(FEEL[e.type]);
       switch (e.type) {
         case "score":
           ui.popups.push({ text: e.pts, label: e.label, x: e.x, y: e.y, t: e.label ? 1.4 : 1.1, color: e.pts >= 800 ? "#ffd447" : "#fff" });

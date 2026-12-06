@@ -44,6 +44,7 @@ function makePad() {
   let padOn = false;
   const spoken = [];
   const played = [];           // recordings the game started
+  const buzzes = [];           // what the phone was asked to vibrate
   const gains = [];            // the level each one was set to
   let clipFails = false;       // make the next recordings refuse to play
   const voiced = () => played.length;
@@ -94,6 +95,10 @@ function makePad() {
         createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; },
         createBufferSource() { return node({ buffer: null }); },
         createMediaElementSource(el) { return node({ el }); }
+      });
+      // An Android-style vibration motor that writes down each pattern.
+      Object.defineProperty(window.navigator, "vibrate", {
+        value: (pattern) => { buzzes.push(pattern); return true; }, configurable: true
       });
       Object.defineProperty(window.navigator, "getGamepads", {
         value: () => (padOn ? [pad, null, null, null] : [null, null, null, null])
@@ -556,10 +561,11 @@ function makePad() {
   tap(1);
   check("B on the title heads back to the launcher", ui.leaving === true);
 
-  // ---- on a phone: the d-pad and wall buttons beside the maze ----
+  // ---- on a phone: swipe steering and the brick pad beside the maze ----
   ui.leaving = false;
   padOn = false;
   frames(2);
+  check("off a phone nothing asks to vibrate", buzzes.length === 0, JSON.stringify(buzzes));
   {
     const phoneWin = (search, coarse) => ({
       navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
@@ -572,10 +578,13 @@ function makePad() {
       w.HF.input.create(phoneWin("", true)).device() === "touch" &&
       w.HF.input.create(phoneWin("", false)).device() === "keys" &&
       w.HF.input.create(phoneWin("?touch=1", false)).device() === "touch");
-    const d = w.HF.touch.aim;
-    check("the d-pad reads a thumb like a stick: nothing in the middle, both ways near a diagonal",
-      !Object.values(d(5, 5, 90)).some(Boolean) && d(60, -5, 90).right && !d(60, -5, 90).up &&
-      d(50, -50, 90).right && d(50, -50, 90).up && d(-10, 70, 90).down && !d(-10, 70, 90).left);
+    const sw = w.HF.touch.swipeWay;
+    check("a swipe counts once it has gone far enough and clearly one way",
+      sw(5, 3, 14) === null && sw(20, 2, 14) === "right" && sw(-3, -30, 14) === "up" && sw(2, 16, 14) === "down" &&
+      sw(15, 13, 14) === null && sw(40, 36, 14) === "right" && sw(-16, 1, 14) === "left");
+    const ps = w.HF.touch.padSide;
+    check("the brick pad reads which side of its middle a touch lands on",
+      ps(2, 2, 200) === null && ps(-50, 10, 200) === "left" && ps(30, -60, 200) === "up" && ps(70, 69, 200) === "right" && ps(0, 90, 200) === "down");
   }
   const T = app.touch, troot = T.root, cv = w.document.getElementById("game");
   check("off a phone the on-screen controls stay hidden", troot.hidden === true && app.input.device() !== "touch");
@@ -591,8 +600,11 @@ function makePad() {
     pointerId: id || 7, pointerType: "touch", clientX: x || 0, clientY: y || 0, bubbles: true, cancelable: true, isPrimary: true }));
   const press = (el, id) => { finger(el, "pointerdown", 0, 0, id); frames(2); finger(el, "pointerup", 0, 0, id); frames(1); };
   const toScreen = (lx, ly) => { const r = cv.getBoundingClientRect(); return [r.left + lx * r.width / 960, r.top + ly * r.height / 540]; };
-  const menuBtn = troot.querySelector(".hf-menu"), dpad = troot.querySelector(".hf-pad");
-  const wallBtn = (b) => troot.querySelector('.hf-walls button[data-btn="' + b + '"]');
+  const menuBtn = troot.querySelector(".hf-menu"), steer = troot.querySelector(".hf-steer");
+  const walls = troot.querySelector(".hf-walls"), padEl = walls.querySelector(".pad");
+  const px = (el, k) => parseFloat(el.style[k]);
+  // the brick pad on screen: its left, top and size
+  const padBox = () => ({ x: px(walls, "left") + px(padEl, "left"), y: px(walls, "top") + px(padEl, "top"), s: px(padEl, "width") });
   {
     app.input.useTouch();
     const seen = [];
@@ -603,19 +615,21 @@ function makePad() {
     gctx.fillText = rf; gctx.strokeText = rs;
     shot("20-phone-title");
     check("touched, the title gives phone directions and shows the settings button", ui.screen === "title" &&
-      seen.includes("Tap to start") && seen.includes("Drop a wall: the brick buttons on the right") &&
-      seen.some((x) => /Left thumb: move/.test(x)) && !troot.hidden && troot.getAttribute("data-mode") === "title" &&
-      menuBtn.textContent === "\u2630");
-    const L = parseFloat(dpad.style.left), S = parseFloat(dpad.style.width), wl = parseFloat(troot.querySelector(".hf-walls").style.left);
-    const maze = toScreen(180, 0)[0], mazeR = toScreen(780, 0)[0];
-    check("the d-pad and the wall buttons sit either side of the maze, thumb-sized", S >= 120 && L >= 0 && L + S <= maze &&
-      wl >= mazeR && wl + S <= 844 && parseFloat(dpad.style.top) + S <= 390, [L, S, wl, maze, mazeR].map(Math.round).join(" "));
+      seen.includes("Tap to start") && seen.includes("Drop a wall: tap that side of the brick pad") &&
+      seen.some((x) => /Swipe on the left to steer/.test(x)) && !troot.hidden && troot.getAttribute("data-mode") === "title" &&
+      menuBtn.textContent === "☰");
+    const b = padBox(), mazeR = toScreen(780, 0)[0];
+    check("swiping covers everything left of the right-hand panel; the brick pad fills that panel, thumb-sized",
+      px(steer, "left") === 0 && px(steer, "width") >= mazeR && px(steer, "height") === 390 &&
+      px(walls, "left") >= mazeR && Math.abs(px(walls, "left") - px(steer, "width")) <= 1 &&
+      b.s >= 150 && b.x >= px(walls, "left") && b.x + b.s <= 844 && b.y + b.s <= 390,
+      [px(steer, "width"), px(walls, "left"), b.x, b.y, b.s, mazeR].map(Math.round).join(" "));
   }
   {
     const [x, y] = toScreen(480, 300);
     finger(cv, "pointerdown", x, y); frames(2); finger(cv, "pointerup", x, y);
     for (let i = 0; i < 400 && ui.game && ui.game.mode !== "play"; i++) frames(1);
-    check("a tap on the title starts a game, with the d-pad and wall buttons up", ui.screen === "game" &&
+    check("a tap on the title starts a game, with the swipe area and brick pad up", ui.screen === "game" &&
       ui.game.mode === "play" && troot.getAttribute("data-mode") === "game" && menuBtn.textContent === "II");
   }
   const gt = ui.game;
@@ -631,51 +645,84 @@ function makePad() {
       seen.includes("SCORE") && seen.includes("BRICKS") && !seen.includes("WHO'S CHASING") && !seen.includes("Menu: pause"));
   }
   {
-    dpad.getBoundingClientRect = () => ({ left: 10, top: 200, width: 180, height: 180, right: 190, bottom: 380 });
     const STEP1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const BACK = { up: "down", down: "up", left: "right", right: "left" };
     const [tx, ty] = standStill(gt);
     const way = ["left", "right", "up", "down"].find((dd) => E.heroOpen(gt, tx + STEP1[dd][0], ty + STEP1[dd][1]));
-    finger(dpad, "pointerdown", 100 + STEP1[way][0] * 70, 290 + STEP1[way][1] * 70, 3);
+    const nb = buzzes.length;
+    // a thumb lands on the maze itself and swipes 30 px
+    const [sx, sy] = toScreen(480, 270);
+    finger(steer, "pointerdown", sx, sy, 3);
+    finger(steer, "pointermove", sx + STEP1[way][0] * 12, sy + STEP1[way][1] * 12, 3);
+    const early = gt.player.want;
+    finger(steer, "pointermove", sx + STEP1[way][0] * 30, sy + STEP1[way][1] * 30, 3);
     frames(12);
-    const lit = dpad.querySelector('.arm[data-d="' + way + '"]').classList.contains("on");
-    finger(w, "pointerup", 0, 0, 3);
+    const lit = steer.querySelector('.arrow[data-d="' + way + '"]').classList.contains("on");
+    check("a short swipe anywhere on the left runs him that way, lights that arrow and buzzes", !early && lit &&
+      steer.classList.contains("down") && gt.player.dx === STEP1[way][0] && gt.player.dy === STEP1[way][1] &&
+      (gt.player.x !== tx || gt.player.y !== ty) && buzzes.length === nb + 1 && buzzes[nb] === 8, way + " " + JSON.stringify(buzzes.slice(nb)));
+    // the thumb stays down and swipes back: counted from where it was, not where it landed
+    const back = BACK[way];
+    finger(steer, "pointermove", sx + STEP1[way][0] * 30 + STEP1[back][0] * 30, sy + STEP1[way][1] * 30 + STEP1[back][1] * 30, 3);
+    frames(2);
+    const lit2 = steer.querySelector('.arrow[data-d="' + back + '"]').classList.contains("on") &&
+      !steer.querySelector('.arrow[data-d="' + way + '"]').classList.contains("on");
+    const want = gt.player.want;
+    check("swiping back without lifting the thumb turns him round", lit2 && want &&
+      want[0] === STEP1[back][0] && want[1] === STEP1[back][1], back);
+    finger(steer, "pointerup", 0, 0, 3);
     frames(1);
-    check("the d-pad runs him the way the thumb points, and lights that arm", lit &&
-      gt.player.dx === STEP1[way][0] && gt.player.dy === STEP1[way][1] && (gt.player.x !== tx || gt.player.y !== ty), way);
-    const turnTo = ["left", "right", "up", "down"].find((dd) => dd !== way);
-    finger(dpad, "pointerdown", 100, 290, 4);
-    finger(dpad, "pointermove", 100 + STEP1[turnTo][0] * 70, 290 + STEP1[turnTo][1] * 70, 4);
-    const lit2 = dpad.querySelector('.arm[data-d="' + turnTo + '"]').classList.contains("on");
-    finger(dpad, "pointerup", 0, 0, 4);
-    frames(1);
-    check("sliding the thumb round the d-pad changes the way, and lifting it lets go", lit2 &&
-      !dpad.querySelector(".arm.on"));
+    const w3 = gt.player.want;
+    check("lifting the thumb lets go of the controls but he keeps the way he was told",
+      !steer.classList.contains("down") && !steer.querySelector(".arrow.on") && w3 && w3[0] === STEP1[back][0] && w3[1] === STEP1[back][1]);
   }
   {
     const [hx2, hy2] = standStill(gt);
     gt.bricks = 6; gt.walls = [];
-    const sides = { y: "up", a: "down", x: "left", b: "right" };
     const step1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const b = padBox(), cx = b.x + b.s / 2, cy = b.y + b.s / 2;
+    // the drawn buttons, a touch between two of them, and the top of the column
+    const spots = {
+      left: [cx - b.s * 0.36, cy], up: [cx + b.s * 0.12, cy - b.s * 0.3],
+      right: [cx + b.s * 0.33, cy - b.s * 0.28], down: [cx, cy + b.s * 0.4]
+    };
     const tried = [];
-    for (const b of ["x", "y", "a", "b"]) {
-      const dir = sides[b], dd = step1[dir];
-      const room = E.wallSpot(gt, dir);
-      const n = gt.walls.length;
-      press(wallBtn(b), 9);
+    const nb = buzzes.length;
+    let built = 0, litAll = true;
+    for (const dir of ["left", "up", "right", "down"]) {
+      const dd = step1[dir], room = E.wallSpot(gt, dir), n = gt.walls.length;
+      finger(walls, "pointerdown", spots[dir][0], spots[dir][1], 9);
+      litAll = litAll && walls.querySelector(".b." + dir).classList.contains("on");
+      frames(2);
+      finger(walls, "pointerup", spots[dir][0], spots[dir][1], 9);
+      frames(1);
       const w2 = gt.walls[gt.walls.length - 1];
       const ok = room ? gt.walls.length === n + 1 && w2.x === hx2 + dd[0] && w2.y === hy2 + dd[1] : gt.walls.length === n;
+      if (room) built++;
       tried.push(dir + (room ? ":built" : ":no room") + (ok ? "" : ":WRONG"));
     }
-    check("each brick button drops a wall on its own side, only where there is room", ui.screen === "game" &&
-      tried.every((t) => !/WRONG/.test(t)) && tried.some((t) => /built/.test(t)), tried.join(" "));
+    check("a touch on any side of the brick pad drops a wall that side, even between the buttons", ui.screen === "game" &&
+      litAll && tried.every((t) => !/WRONG/.test(t)) && built > 0 && !walls.querySelector(".b.on"), tried.join(" "));
+    check("each wall buzzes; a press with no room buzzes twice short",
+      buzzes.slice(nb).every((p) => p === 18 || JSON.stringify(p) === "[8,50,8]") &&
+      buzzes.slice(nb).filter((p) => p === 18).length === built, JSON.stringify(buzzes.slice(nb)));
+    // a touch high in the right-hand column, well above the drawn pad
+    standStill(gt);
+    const room = E.wallSpot(gt, "up"), n = gt.walls.length;
+    const colTop = px(walls, "top");
+    finger(walls, "pointerdown", cx, colTop + 4, 9); frames(2); finger(walls, "pointerup", cx, colTop + 4, 9); frames(1);
+    check("the whole right-hand column is the brick pad: a touch above it drops a wall upward",
+      room ? gt.walls.length === n + 1 : gt.walls.length === n, room ? "room" : "no room");
     const nw = gt.walls.length;
     const [mx, my] = toScreen(480, 270);
-    finger(cv, "pointerdown", mx, my); frames(2); finger(cv, "pointerup", mx, my);
-    check("a tap on the maze itself drops no wall", gt.walls.length === nw && ui.screen === "game");
+    finger(steer, "pointerdown", mx, my, 5); frames(2); finger(steer, "pointerup", mx, my, 5); frames(1);
+    check("a tap on the maze without a swipe drops no wall and turns nothing", gt.walls.length === nw && ui.screen === "game" &&
+      !steer.querySelector(".arrow.on"));
   }
   press(menuBtn);
   check("the II button pauses, and turns into a close button", ui.screen === "pause" && ui.menu &&
-    troot.getAttribute("data-mode") === "menu" && menuBtn.textContent === "\u2715");
+    troot.getAttribute("data-mode") === "menu" && menuBtn.textContent === "✕");
+  check("the pause menu keeps to the usual rows (Vibration lives in Settings)", !ui.menu.rows.some((r) => r.id === "vibration"));
   {
     const m = ui.menu, L = w.HF.render.menuLayout(m), si = m.rows.findIndex((r) => r.id === "sound");
     const [sx, sy] = toScreen(480, L.y + 82 + si * L.rowH + L.rowH / 2 - 4);
@@ -705,8 +752,48 @@ function makePad() {
     check("Quit to title by touch", ui.screen === "title" && !ui.game && troot.getAttribute("data-mode") === "title");
     press(menuBtn);
     check("the settings button on the title opens settings", ui.menu && ui.menu.kind === "settings");
+    const tapRow = (id) => {
+      const mm = ui.menu, LL = w.HF.render.menuLayout(mm), i = mm.rows.findIndex((r) => r.id === id);
+      const [vx, vy] = toScreen(480, LL.y + 82 + i * LL.rowH + LL.rowH / 2 - 4);
+      finger(cv, "pointerdown", vx, vy); frames(1); finger(cv, "pointerup", vx, vy); frames(1);
+      return i;
+    };
+    const nb = buzzes.length;
+    const vi = tapRow("vibration");
+    const offOk = vi >= 0 && app.settings.vibration === false && buzzes.length === nb && T.buzz("build", true) === false &&
+      JSON.parse(w.localStorage.getItem("hf:settings")).vibration === false;
+    tapRow("vibration");
+    check("Settings has Vibration on a phone: off stops the buzzing, on gives a sample", offOk &&
+      app.settings.vibration === true && buzzes.length === nb + 1 && buzzes[nb] === 18, JSON.stringify(buzzes.slice(nb)));
+    shot("22-phone-settings");
     press(menuBtn);
     check("and closes them", !ui.menu && ui.screen === "title");
+  }
+  {
+    // An iPhone: no vibration API, so the brick pad is the label of a
+    // hidden switch, whose tick the finger's own tap sets off.
+    const iWin = {
+      navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", maxTouchPoints: 5 },
+      innerWidth: 844, innerHeight: 390, addEventListener() {}, setTimeout() {}
+    };
+    const styles = w.document.querySelectorAll("style").length;
+    const it = w.HF.touch.create(w.document, iWin, cv, {});
+    const lab = it.root.querySelector(".hf-walls"), sw = w.document.getElementById("hf-haptic");
+    let bubbled = false;
+    const spy = () => { bubbled = true; };
+    it.root.addEventListener("click", spy);
+    const was = sw && sw.checked;
+    lab.click();
+    const flipped = sw && sw.checked !== was;
+    it.setBuzz(false);
+    const offFor = lab.htmlFor;
+    it.setBuzz(true);
+    check("on an iPhone the brick pad is the label of a hidden switch: a tap flips it (the tick), and goes no further",
+      lab.tagName === "LABEL" && lab.htmlFor === "hf-haptic" && sw && sw.type === "checkbox" && sw.hasAttribute("switch") &&
+      flipped && !bubbled && it.ios && it.canBuzz && offFor === "" && it.buzz("build", true) === false);
+    it.root.remove(); sw.remove();
+    const all = w.document.querySelectorAll("style");
+    if (all.length > styles) all[all.length - 1].remove();
   }
   key("ArrowLeft"); frames(1); key("ArrowLeft", "keyup"); frames(1);
   check("a key press brings the keyboard directions back and hides the touch controls",

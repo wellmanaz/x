@@ -1,98 +1,138 @@
 /* Hair Force One: on-screen controls for a phone or tablet.
- * A d-pad under the left thumb, four brick buttons under the right thumb
- * (each drops a wall that way, like Y X B A on a controller), and a small
- * button at the top right: pause in the maze, settings on the title, close
- * on a menu, back to the title after a game.
- * They show only while the game is played by touch (input.js decides),
- * sit over the side panels beside the maze, and are sized to the screen.
+ *
+ * Steering, left thumb: swipe anywhere left of the brick pad (the maze
+ * included). Where the thumb lands does not matter, only which way it
+ * moves: a short swipe sets the way he goes next, and he takes it at the
+ * next opening (so a swipe can come early). The thumb can stay down and
+ * swipe again any way; each new way counts from where the last one was
+ * read, so a turn back needs no more than the first. A ring shows under
+ * the thumb while it is down, and a faint one where it rests.
+ *
+ * Walls, right thumb: the brick pad. A touch anywhere in the right-hand
+ * column drops a wall on the side of the pad it lands on (above, below,
+ * left or right of its middle), so a touch between the drawn buttons
+ * still counts.
+ *
+ * A small button at the top right pauses in the maze, opens settings on
+ * the title, closes a menu, and goes back to the title after a game.
  * Held upright, the page asks to be turned sideways.
- * input.js reads them each frame with take(): held directions, and the
- * presses since the last read (a, b, x, y, menu, and newly held directions).
+ *
+ * Haptics: Android phones buzz through the Vibration API (buzz(), called
+ * by app.js on a turn, a wall, a catch and so on). iPhones have no such
+ * API; the one buzz a page can get there is the tick of a switch control
+ * that the finger itself taps, so the brick pad is the label of a hidden
+ * switch, and each tap on it ticks (as the finger lifts). Swipes cannot
+ * tick on an iPhone.
+ *
+ * input.js reads it all each frame with take(): held directions, and the
+ * presses since the last read (a, b, x, y, menu, and newly set ways).
  */
 (function () {
   "use strict";
   var HF = window.HF = window.HF || {};
 
   var PANEL = 174 / 960;     // each side panel's share of the game's width
-  // The d-pad reads the thumb like a stick: nothing near the middle, then
-  // the main direction, and both near a diagonal (as input.js's stick).
-  var DEAD = 0.2, DIAGONAL = 0.5;
-  var DIRS = ["up", "down", "left", "right"];
+  var SWITCH_ID = "hf-haptic";
 
-  function aim(dx, dy, radius) {
-    var out = { left: false, right: false, up: false, down: false };
-    var mag = Math.sqrt(dx * dx + dy * dy);
-    if (!radius || mag <= radius * DEAD) return out;
-    var ax = Math.abs(dx), ay = Math.abs(dy);
-    if (ax >= ay || ax > mag * DIAGONAL) out[dx < 0 ? "left" : "right"] = true;
-    if (ay > ax || ay > mag * DIAGONAL) out[dy < 0 ? "up" : "down"] = true;
-    return out;
+  // The way a swipe points, once it has gone far enough (reach) and is
+  // clearly more one way than the other; null until then.
+  function swipeWay(dx, dy, reach) {
+    var ax = Math.abs(dx), ay = Math.abs(dy), far = Math.sqrt(dx * dx + dy * dy);
+    if (far < reach) return null;
+    if (Math.max(ax, ay) < 1.25 * Math.min(ax, ay) && far < 2.5 * reach) return null;
+    return ax >= ay ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
   }
 
+  // The side of the brick pad a touch lands on, from its middle.
+  function padSide(dx, dy, size) {
+    if (Math.sqrt(dx * dx + dy * dy) < size * 0.06) return null;
+    return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+  }
+
+  var BTN_OF = { up: "y", left: "x", right: "b", down: "a" };   // as the face buttons
+  var DIRS = ["up", "down", "left", "right"];
+
+  // Android buzz patterns (milliseconds on, off, on...).
+  var BUZZ = {
+    turn: 8, build: 18, "no-build": [8, 50, 8], bricks: 12, bonus: 12,
+    fire: 30, bigly: [20, 40, 40], life: [15, 30, 15, 30, 15],
+    die: [60, 40, 120], clear: [30, 60, 30, 60, 80]
+  };
+
   var CSS = [
-    ".hf-touch{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:5;font-family:'Segoe UI',Arial,sans-serif;",
-    "-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}",
+    ".hf-touch{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:5;",
+    "font-family:'Segoe UI',Arial,sans-serif;-webkit-user-select:none;user-select:none;",
+    "-webkit-touch-callout:none;touch-action:none}",
     ".hf-touch[hidden]{display:none}",
-    ".hf-touch .hf-pad,.hf-touch .hf-walls{position:absolute;display:none;pointer-events:auto;touch-action:none}",
-    ".hf-touch[data-mode=game] .hf-pad,.hf-touch[data-mode=game] .hf-walls{display:block}",
-    ".hf-pad svg{width:100%;height:100%;display:block}",
-    ".hf-pad .ring{fill:rgba(255,255,255,.06);stroke:rgba(255,255,255,.22);stroke-width:1.5}",
-    ".hf-pad rect{fill:rgba(42,49,104,.9);stroke:rgba(255,255,255,.4);stroke-width:1.2}",
-    ".hf-pad polygon{fill:rgba(255,255,255,.8)}",
-    ".hf-pad .arm.on rect{fill:#ffd447;stroke:#fff}",
-    ".hf-pad .arm.on polygon{fill:#3a2a00}",
-    ".hf-walls button{position:absolute;width:40%;height:40%;margin:0;padding:0;border-radius:50%;",
-    "border:2px solid #f0a48c;background:#b5452c;color:#fff;font:inherit;line-height:1;",
-    "box-shadow:inset 0 -4px 0 rgba(60,12,4,.45);text-shadow:0 1px 2px #000;touch-action:none;",
-    "-webkit-tap-highlight-color:transparent}",
-    ".hf-walls button.on{background:#ffd447;color:#3a2a00;border-color:#fff;text-shadow:none}",
-    ".hf-walls .up{left:30%;top:0}.hf-walls .down{left:30%;top:60%}",
-    ".hf-walls .left{left:0;top:30%}.hf-walls .right{left:60%;top:30%}",
+    ".hf-touch .hf-steer,.hf-touch .hf-walls{position:absolute;display:none;pointer-events:auto;",
+    "touch-action:none;-webkit-tap-highlight-color:transparent}",
+    ".hf-touch[data-mode=game] .hf-steer,.hf-touch[data-mode=game] .hf-walls{display:block}",
+    ".hf-steer .ring{position:absolute;border-radius:50%;box-sizing:border-box;pointer-events:none}",
+    ".hf-steer .ghost{border:2px dashed rgba(255,255,255,.28);transition:opacity .2s}",
+    ".hf-steer .ghost span{position:absolute;left:0;right:0;top:50%;margin-top:-.6em;text-align:center;",
+    "color:rgba(255,255,255,.45);font-weight:bold;letter-spacing:.08em}",
+    ".hf-steer.down .ghost{opacity:0}",
+    ".hf-steer .live{display:none;border:3px solid rgba(255,212,71,.75);background:rgba(255,212,71,.08)}",
+    ".hf-steer.down .live{display:block}",
+    ".hf-steer .knob{position:absolute;border-radius:50%;background:rgba(255,212,71,.85);",
+    "box-shadow:0 0 12px rgba(255,212,71,.7);pointer-events:none;display:none}",
+    ".hf-steer.down .knob{display:block}",
+    ".hf-steer .arrow{position:absolute;width:0;height:0;pointer-events:none;display:none}",
+    ".hf-steer.down .arrow.on{display:block}",
+    ".hf-walls .pad{position:absolute;pointer-events:none}",
+    ".hf-walls .b{position:absolute;width:44%;height:44%;border-radius:50%;box-sizing:border-box;",
+    "border:2px solid #f0a48c;background:#b5452c;color:#fff;display:flex;align-items:center;",
+    "justify-content:center;box-shadow:inset 0 -4px 0 rgba(60,12,4,.45);text-shadow:0 1px 2px #000;line-height:1}",
+    ".hf-walls .b.on{background:#ffd447;color:#3a2a00;border-color:#fff;text-shadow:none;",
+    "box-shadow:0 0 16px rgba(255,212,71,.8)}",
+    ".hf-walls .up{left:28%;top:0}.hf-walls .down{left:28%;top:56%}",
+    ".hf-walls .left{left:0;top:28%}.hf-walls .right{left:56%;top:28%}",
     ".hf-walls .brick{position:absolute;left:41%;top:45%;width:18%;height:10%;background:#b5452c;",
     "border:1px solid #f0a48c;border-radius:2px;box-sizing:border-box}",
     ".hf-touch .hf-menu{position:absolute;width:44px;height:44px;margin:0;padding:0;border-radius:50%;",
     "pointer-events:auto;border:2px solid rgba(255,255,255,.45);background:rgba(18,22,51,.85);color:#fff;",
     "font:bold 18px/1 'Segoe UI',Arial,sans-serif;touch-action:none;-webkit-tap-highlight-color:transparent}",
     ".hf-touch .hf-menu.on{background:#ffd447;color:#3a2a00}",
-    ".hf-touch .hf-turn{position:absolute;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;",
-    "flex-direction:column;gap:14px;background:rgba(5,6,15,.95);color:#fff;text-align:center;",
-    "pointer-events:auto;padding:24px;font-size:22px}",
+    ".hf-touch .hf-turn{position:absolute;top:0;left:0;right:0;bottom:0;display:none;align-items:center;",
+    "justify-content:center;flex-direction:column;gap:14px;background:rgba(5,6,15,.95);color:#fff;",
+    "text-align:center;pointer-events:auto;padding:24px;font-size:22px}",
     ".hf-touch.portrait .hf-turn{display:flex}",
     ".hf-turn .phone{width:46px;height:78px;border:4px solid #ffd447;border-radius:10px;",
     "transform:rotate(-90deg);margin-bottom:6px}",
-    ".hf-turn small{color:#8a8fae;font-size:15px}"
+    ".hf-turn small{color:#8a8fae;font-size:15px}",
+    "#" + SWITCH_ID + "{position:fixed;top:0;left:0;opacity:0;pointer-events:none;z-index:-1;margin:0}"
   ].join("");
 
-  var PAD_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true">' +
-    '<circle class="ring" cx="50" cy="50" r="48"/>' +
-    '<g class="arm" data-d="up"><rect x="34" y="6" width="32" height="31" rx="5"/><polygon points="50,12 59,27 41,27"/></g>' +
-    '<g class="arm" data-d="down"><rect x="34" y="63" width="32" height="31" rx="5"/><polygon points="50,88 59,73 41,73"/></g>' +
-    '<g class="arm" data-d="left"><rect x="6" y="34" width="31" height="32" rx="5"/><polygon points="12,50 27,41 27,59"/></g>' +
-    '<g class="arm" data-d="right"><rect x="63" y="34" width="31" height="32" rx="5"/><polygon points="88,50 73,41 73,59"/></g>' +
-    '<rect x="35" y="35" width="30" height="30"/>' +
-    '</svg>';
-
-  // The wall buttons, laid out as a controller's face buttons.
   var WALLS = [
-    { btn: "y", cls: "up", label: "▲", name: "Drop a wall above" },
-    { btn: "x", cls: "left", label: "◀", name: "Drop a wall to the left" },
-    { btn: "b", cls: "right", label: "▶", name: "Drop a wall to the right" },
-    { btn: "a", cls: "down", label: "▼", name: "Drop a wall below" }
+    { side: "up", label: "▲" }, { side: "left", label: "◀" },
+    { side: "right", label: "▶" }, { side: "down", label: "▼" }
   ];
   var MENU_LABEL = { game: "II", menu: "✕", title: "☰", over: "☰" };
   var MENU_NAME = { game: "Pause", menu: "Close", title: "Settings", over: "Back to the title" };
 
+  // An iPhone or iPad (iPads say Macintosh, but take touches).
+  function isIOS(nav) {
+    var ua = (nav && nav.userAgent) || "";
+    return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);
+  }
+
   // doc, win: the page. canvas: the game, whose place on screen sets where
   // the controls go. hooks.use(): called as a control is touched (play is
   // by touch now). hooks.gesture(): called as a finger lifts, when the
-  // browser lets a page start sound or go full screen.
+  // browser lets a page start sound.
   function create(doc, win, canvas, hooks) {
     hooks = hooks || {};
+    var nav = win.navigator || {};
+    var ios = isIOS(nav);
+    var canVibrate = typeof nav.vibrate === "function";
+    var buzzOn = true;
     var held = { left: false, right: false, up: false, down: false };
     var pressed = {};
     var mode = "off", portrait = false;
-    var padId = null;
-    var owner = {};          // pointer id -> the wall or menu button it pressed
+    var reach = 14;          // how far a swipe goes before it counts (px)
+    var steerId = null, anchor = null, start = null, way = null;
+    var owner = {};          // pointer id -> the brick button or menu button it pressed
+    var box = { x: 0, y: 0, size: 0 };   // the brick pad, on screen
 
     var style = doc.createElement("style");
     style.textContent = CSS;
@@ -103,38 +143,63 @@
     root.hidden = true;
     root.setAttribute("data-mode", "off");
 
-    var pad = doc.createElement("div");
-    pad.className = "hf-pad";
-    pad.setAttribute("role", "group");
-    pad.setAttribute("aria-label", "Move");
-    pad.innerHTML = PAD_SVG;
-    root.appendChild(pad);
-    var arms = {};
-    Array.prototype.forEach.call(pad.querySelectorAll(".arm"), function (g) { arms[g.getAttribute("data-d")] = g; });
+    // ---- the steering area ----
+    var steer = doc.createElement("div");
+    steer.className = "hf-steer";
+    steer.setAttribute("aria-label", "Swipe to steer");
+    var ghost = doc.createElement("div");
+    ghost.className = "ring ghost";
+    ghost.innerHTML = "<span>SWIPE</span>";
+    var live = doc.createElement("div");
+    live.className = "ring live";
+    var knob = doc.createElement("div");
+    knob.className = "knob";
+    var arrows = {};
+    DIRS.forEach(function (d) {
+      var a = doc.createElement("div");
+      a.className = "arrow";
+      a.setAttribute("data-d", d);
+      arrows[d] = a;
+      steer.appendChild(a);
+    });
+    steer.appendChild(ghost);
+    steer.appendChild(live);
+    steer.appendChild(knob);
+    root.appendChild(steer);
 
-    var walls = doc.createElement("div");
+    // ---- the brick pad: on an iPhone, the label of a hidden switch ----
+    var haptic = null;
+    if (ios) {
+      haptic = doc.createElement("input");
+      haptic.type = "checkbox";
+      haptic.id = SWITCH_ID;
+      haptic.setAttribute("switch", "");
+      haptic.setAttribute("aria-hidden", "true");
+      haptic.tabIndex = -1;
+    }
+    var walls = doc.createElement(ios ? "label" : "div");
     walls.className = "hf-walls";
-    walls.setAttribute("role", "group");
     walls.setAttribute("aria-label", "Drop a wall");
+    if (ios) walls.htmlFor = SWITCH_ID;
+    var pad = doc.createElement("div");
+    pad.className = "pad";
     var brick = doc.createElement("span");
     brick.className = "brick";
-    walls.appendChild(brick);
-    var wallButtons = WALLS.map(function (w) {
-      var b = doc.createElement("button");
-      b.type = "button";
-      b.className = w.cls;
+    pad.appendChild(brick);
+    var wallBtn = {};
+    WALLS.forEach(function (w) {
+      var b = doc.createElement("span");
+      b.className = "b " + w.side;
       b.textContent = w.label;
-      b.setAttribute("aria-label", w.name);
-      b.setAttribute("data-btn", w.btn);
-      walls.appendChild(b);
-      return b;
+      wallBtn[w.side] = b;
+      pad.appendChild(b);
     });
+    walls.appendChild(pad);
     root.appendChild(walls);
 
     var menu = doc.createElement("button");
     menu.type = "button";
     menu.className = "hf-menu";
-    menu.setAttribute("data-btn", "menu");
     root.appendChild(menu);
 
     var turn = doc.createElement("div");
@@ -143,49 +208,103 @@
       "<small>Rotation lock on? Switch it off first.</small>";
     root.appendChild(turn);
 
-    (doc.body || doc.documentElement).appendChild(root);
+    var body = doc.body || doc.documentElement;
+    body.appendChild(root);
+    if (haptic) body.appendChild(haptic);
 
     function stop(e) { if (e.cancelable) e.preventDefault(); }
+    function use() { if (hooks.use) hooks.use(); }
 
-    // ---- the d-pad ----
-    function setDirs(d) {
+    // ---- steering ----
+    function setWay(d) {
       DIRS.forEach(function (k) {
-        if (d[k] && !held[k]) pressed[k] = true;
-        held[k] = !!d[k];
-        if (arms[k]) arms[k].classList.toggle("on", held[k]);
+        held[k] = k === d;
+        arrows[k].classList.toggle("on", k === d);
+      });
+      if (d && d !== way) { pressed[d] = true; buzz("turn"); }
+      way = d;
+    }
+    function ring(el, cx, cy, r) {
+      el.style.left = Math.round(cx - r) + "px";
+      el.style.top = Math.round(cy - r) + "px";
+      el.style.width = el.style.height = Math.round(r * 2) + "px";
+    }
+    function showStick(x, y) {
+      var R = Math.max(reach * 3.2, 44), sr = steer.getBoundingClientRect();
+      // the ring trails the thumb when it wanders off
+      var dx = x - start.x, dy = y - start.y, far = Math.sqrt(dx * dx + dy * dy);
+      if (far > R) { start.x = x - dx * R / far; start.y = y - dy * R / far; }
+      ring(live, start.x - sr.left, start.y - sr.top, R);
+      var k = Math.max(18, R * 0.45);
+      knob.style.left = Math.round(x - sr.left - k / 2) + "px";
+      knob.style.top = Math.round(y - sr.top - k / 2) + "px";
+      knob.style.width = knob.style.height = Math.round(k) + "px";
+      DIRS.forEach(function (d) {
+        var a = arrows[d], s = Math.round(R * 0.28);
+        var ax = start.x - sr.left + (d === "left" ? -R - s * 0.6 : d === "right" ? R + s * 0.6 : 0);
+        var ay = start.y - sr.top + (d === "up" ? -R - s * 0.6 : d === "down" ? R + s * 0.6 : 0);
+        a.style.left = Math.round(ax - s) + "px";
+        a.style.top = Math.round(ay - s) + "px";
+        a.style.border = s + "px solid transparent";
+        var side = { up: "Bottom", down: "Top", left: "Right", right: "Left" }[d];
+        a.style["border" + side + "Color"] = "rgba(255,212,71,.9)";
       });
     }
-    function padAim(e) {
-      var r = pad.getBoundingClientRect();
-      setDirs(aim(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width / 2));
-    }
-    pad.addEventListener("pointerdown", function (e) {
+    steer.addEventListener("pointerdown", function (e) {
       stop(e);
-      if (padId !== null) return;            // one thumb steers
-      padId = e.pointerId;
-      if (hooks.use) hooks.use();
-      padAim(e);
+      use();
+      if (steerId !== null) return;            // one thumb steers
+      steerId = e.pointerId;
+      anchor = { x: e.clientX, y: e.clientY };
+      start = { x: e.clientX, y: e.clientY };
+      way = null;
+      steer.classList.add("down");
+      showStick(e.clientX, e.clientY);
     });
+    function steerMove(e) {
+      if (e.pointerId !== steerId) return;
+      var d = swipeWay(e.clientX - anchor.x, e.clientY - anchor.y, reach);
+      if (d) {
+        setWay(d);
+        anchor = { x: e.clientX, y: e.clientY };   // the next swipe counts from here
+      }
+      showStick(e.clientX, e.clientY);
+    }
 
-    // ---- the wall buttons and the menu button ----
-    wallButtons.concat([menu]).forEach(function (b) {
-      b.addEventListener("pointerdown", function (e) {
-        stop(e);
-        if (hooks.use) hooks.use();
-        pressed[b.getAttribute("data-btn")] = true;
-        b.classList.add("on");
-        owner[e.pointerId] = b;
-      });
+    // ---- the brick pad ----
+    walls.addEventListener("pointerdown", function (e) {
+      // On an iPhone the tap must go on to click the switch (that is the
+      // tick), so it is not cancelled there.
+      if (!ios) stop(e);
+      use();
+      var side = padSide(e.clientX - (box.x + box.size / 2), e.clientY - (box.y + box.size / 2), box.size);
+      if (!side) return;
+      pressed[BTN_OF[side]] = true;
+      wallBtn[side].classList.add("on");
+      owner[e.pointerId] = wallBtn[side];
+    });
+    if (ios) walls.addEventListener("click", function (e) { e.stopPropagation(); });
+
+    menu.addEventListener("pointerdown", function (e) {
+      stop(e);
+      use();
+      pressed.menu = true;
+      menu.classList.add("on");
+      owner[e.pointerId] = menu;
     });
 
     // Moves and lifts are followed on the window, so a thumb that slides
     // off a control still lets go of it.
-    win.addEventListener("pointermove", function (e) {
-      if (e.pointerId === padId) padAim(e);
-    });
+    win.addEventListener("pointermove", steerMove);
     function lift(e) {
       var was = false;
-      if (e.pointerId === padId) { padId = null; setDirs({}); was = true; }
+      if (e.pointerId === steerId) {
+        steerId = null;
+        steer.classList.remove("down");
+        DIRS.forEach(function (k) { held[k] = false; arrows[k].classList.remove("on"); });
+        way = null;
+        was = true;
+      }
       var b = owner[e.pointerId];
       if (b) { b.classList.remove("on"); delete owner[e.pointerId]; was = true; }
       if (was && e.type === "pointerup" && hooks.gesture) hooks.gesture();
@@ -193,13 +312,18 @@
     win.addEventListener("pointerup", lift);
     win.addEventListener("pointercancel", lift);
 
-    // No long-press menus, text picking or double-tap zoom on the controls.
+    // No long-press menus, text picking, scrolling or double-tap zoom on
+    // the controls (but the iPhone's brick pad must keep its click).
     ["contextmenu", "selectstart", "dblclick"].forEach(function (t) { root.addEventListener(t, stop); });
-    root.addEventListener("touchstart", stop, { passive: false });
+    steer.addEventListener("touchstart", stop, { passive: false });
+    menu.addEventListener("touchstart", stop, { passive: false });
+    if (!ios) walls.addEventListener("touchstart", stop, { passive: false });
 
     function letGo() {
-      padId = null;
-      setDirs({});
+      steerId = null;
+      steer.classList.remove("down");
+      DIRS.forEach(function (k) { held[k] = false; arrows[k].classList.remove("on"); });
+      way = null;
       for (var id in owner) owner[id].classList.remove("on");
       owner = {};
       pressed = {};
@@ -210,22 +334,34 @@
       var vw = win.innerWidth || 0, vh = win.innerHeight || 0;
       portrait = vh > vw;
       root.classList.toggle("portrait", portrait && mode !== "off");
+      reach = Math.max(10, Math.min(22, Math.min(vw, vh) * 0.035));
       var r = canvas.getBoundingClientRect();
       if (!r.width || !vw) return;
       var panel = r.width * PANEL;
       var roomL = r.left + panel, roomR = vw - (r.right - panel);
-      var size = Math.max(90, Math.min(Math.min(roomL, roomR) - 14, vh * 0.46, 210));
-      var top = Math.min(vh, r.bottom) - 10 - size;
-      place(pad, Math.max(4, roomL / 2 - size / 2), top, size);
-      place(walls, Math.min(vw - 4 - size, vw - roomR / 2 - size / 2), top, size);
-      wallButtons.forEach(function (b) { b.style.fontSize = Math.round(size * 0.16) + "px"; });
+      var bottom = Math.min(vh, r.bottom) - 10;
+      // the brick pad: as big as the right-hand column allows
+      var size = Math.max(100, Math.min(roomR - 12, vh * 0.56, 240));
+      var colX = vw - roomR;
+      var padX = Math.min(vw - 4 - size, vw - roomR / 2 - size / 2), padY = bottom - size;
+      var top = Math.max(r.top + r.height * 0.3, padY - size * 0.15);
+      place(walls, colX, top, roomR, vh - top);
+      place(pad, padX - colX, padY - top, size, size);
+      box = { x: padX, y: padY, size: size };
+      Object.keys(wallBtn).forEach(function (k) { wallBtn[k].style.fontSize = Math.round(size * 0.17) + "px"; });
+      // the steering area: everything left of the brick pad's column
+      place(steer, 0, 0, colX, vh);
+      var g = Math.max(90, Math.min(roomL - 16, vh * 0.42, 200));
+      ring(ghost, roomL / 2, bottom - g / 2, g / 2);
+      ghost.firstChild.style.fontSize = Math.round(g * 0.12) + "px";
       menu.style.left = (vw - 52) + "px";
       menu.style.top = Math.max(8, r.top + 8) + "px";
     }
-    function place(el, x, y, size) {
+    function place(el, x, y, w, h) {
       el.style.left = Math.round(x) + "px";
       el.style.top = Math.round(y) + "px";
-      el.style.width = el.style.height = Math.round(size) + "px";
+      el.style.width = Math.round(w) + "px";
+      el.style.height = Math.round(h) + "px";
     }
     function relayout() { layout(); win.setTimeout(layout, 120); }
     win.addEventListener("resize", relayout);
@@ -251,10 +387,29 @@
       return out;
     }
 
+    // A buzz for something that happened in the game (Android only).
+    // always: buzz outside the maze too (the sample in Settings).
+    function buzz(kind, always) {
+      if (!buzzOn || !canVibrate || (mode !== "game" && !always) || !BUZZ[kind]) return false;
+      try { return nav.vibrate(BUZZ[kind]) !== false; } catch (e) { return false; }
+    }
+
+    // Vibration on or off (the Settings row); on an iPhone this switches
+    // the brick pad's tick.
+    function setBuzz(on) {
+      buzzOn = !!on;
+      if (ios) walls.htmlFor = buzzOn ? SWITCH_ID : "";
+    }
+
     return {
       take: take,
       show: show,
       layout: layout,
+      buzz: buzz,
+      setBuzz: setBuzz,
+      // Can this phone buzz at all from a web page?
+      canBuzz: canVibrate || ios,
+      ios: ios,
       forget: function () { pressed = {}; },
       mode: function () { return mode; },
       portrait: function () { return (win.innerHeight || 0) > (win.innerWidth || 0); },
@@ -262,5 +417,5 @@
     };
   }
 
-  HF.touch = { create: create, aim: aim };
+  HF.touch = { create: create, swipeWay: swipeWay, padSide: padSide, BUZZ: BUZZ };
 })();
