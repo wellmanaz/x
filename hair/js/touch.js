@@ -8,7 +8,7 @@
  * the screen's height sets the way he goes next, and he takes it at the
  * next opening (so a swipe can come early). The thumb can stay down and
  * swipe again any way; each new way counts from where the last one was
- * read. A thumb creeping slowly turns nothing: only the last quarter
+ * read. A thumb creeping slowly turns nothing: only the last third of a
  * second of movement counts. Just after a turn, movement is ignored for a
  * moment, so the hook at the end of a swipe is not a second turn. A ring
  * shows under the thumb while it is down.
@@ -56,7 +56,7 @@
   }
 
   var BTN_OF = { up: "y", left: "x", right: "b", down: "a" };   // as the face buttons
-  var QUICK = 250;          // ms: a swipe must cover its reach within this
+  var QUICK = 300;          // ms: a swipe must cover its reach within this
   var COOL = 150;           // ms after a turn when movement is ignored
   var FLICK = 1.25;         // a flick goes this many reaches (a tap may roll a little)
   var TAP = 300;            // ms: a touch held longer is a resting thumb, not a tap
