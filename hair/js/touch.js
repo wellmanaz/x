@@ -4,17 +4,20 @@
  * neither half cares where the thumb is, only which way it moves, so a
  * thumb that drifts (there are no buttons to feel) still works.
  *
- * Steering, left half (the maze included): a short, quick swipe sets the
- * way he goes next, and he takes it at the next opening (so a swipe can
- * come early). The thumb can stay down and swipe again any way; each new
- * way counts from where the last one was read. A thumb creeping slowly
- * turns nothing: only the last quarter second of movement counts. A ring
+ * Steering, left half (the maze included): a quick swipe of about 6% of
+ * the screen's height sets the way he goes next, and he takes it at the
+ * next opening (so a swipe can come early). The thumb can stay down and
+ * swipe again any way; each new way counts from where the last one was
+ * read. A thumb creeping slowly turns nothing: only the last quarter
+ * second of movement counts. Just after a turn, movement is ignored for a
+ * moment, so the hook at the end of a swipe is not a second turn. A ring
  * shows under the thumb while it is down.
  *
  * Walls, right half: flick the way the wall should go, from wherever the
- * thumb lands. A tap without a flick reads which side of the brick pad's
+ * thumb lands. A quick tap on the brick pad itself reads which side of its
  * middle it lands on (above, below, left or right), as the drawn buttons
- * show. One wall per touch.
+ * show; a thumb resting elsewhere on the right half and lifting drops
+ * nothing. One wall per touch.
  *
  * A small button at the top right pauses in the maze, opens settings on
  * the title, closes a menu, and goes back to the title after a game.
@@ -42,7 +45,7 @@
   function swipeWay(dx, dy, reach) {
     var ax = Math.abs(dx), ay = Math.abs(dy), far = Math.sqrt(dx * dx + dy * dy);
     if (far < reach) return null;
-    if (Math.max(ax, ay) < 1.25 * Math.min(ax, ay) && far < 2.5 * reach) return null;
+    if (Math.max(ax, ay) < 1.5 * Math.min(ax, ay) && far < 2.5 * reach) return null;
     return ax >= ay ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
   }
 
@@ -54,7 +57,10 @@
 
   var BTN_OF = { up: "y", left: "x", right: "b", down: "a" };   // as the face buttons
   var QUICK = 250;          // ms: a swipe must cover its reach within this
-  var FLICK = 1.4;          // a flick goes this many reaches (a tap may roll a little)
+  var COOL = 150;           // ms after a turn when movement is ignored
+  var FLICK = 1.25;         // a flick goes this many reaches (a tap may roll a little)
+  var TAP = 300;            // ms: a touch held longer is a resting thumb, not a tap
+  var PAD_EDGE = 0.12;      // a tap this far outside the drawn pad still counts
   var FLASH = 8;            // frames a tapped brick button stays lit
   var DIRS = ["up", "down", "left", "right"];
 
@@ -138,7 +144,8 @@
     var held = { left: false, right: false, up: false, down: false };
     var pressed = {};
     var mode = "off", portrait = false;
-    var reach = 14;          // how far a swipe goes before it counts (px)
+    var reach = 24;          // how far a swipe goes before it counts (px)
+    var turnedAt = -1e9;     // when the last turn was read
     var steerId = null, anchor = null, start = null, way = null;
     var trail = [];          // the steering thumb's recent points, {x, y, t}
     var owner = {};          // pointer id -> the brick button or menu button it pressed
@@ -249,7 +256,7 @@
       el.style.width = el.style.height = Math.round(r * 2) + "px";
     }
     function showStick(x, y) {
-      var R = Math.max(reach * 3.2, 44), sr = steer.getBoundingClientRect();
+      var R = Math.max(reach * 2.4, 44), sr = steer.getBoundingClientRect();
       // the ring trails the thumb when it wanders off
       var dx = x - start.x, dy = y - start.y, far = Math.sqrt(dx * dx + dy * dy);
       if (far > R) { start.x = x - dx * R / far; start.y = y - dy * R / far; }
@@ -278,6 +285,7 @@
       trail = [anchor];
       start = { x: e.clientX, y: e.clientY };
       way = null;
+      turnedAt = -1e9;                         // a new touch is a new swipe
       steer.classList.add("down");
       showStick(e.clientX, e.clientY);
     });
@@ -286,11 +294,19 @@
       var t = now(e), here = { x: e.clientX, y: e.clientY, t: t };
       // Only the last QUICK ms count: a slow creep moves the anchor along
       // with it and never turns him.
+      if (t - turnedAt < COOL) {
+        // just turned: the rest of that swipe (or its hook) counts for nothing
+        anchor = here;
+        trail = [here];
+        showStick(e.clientX, e.clientY);
+        return;
+      }
       trail.push(here);
       while (trail.length > 1 && t - trail[0].t > QUICK) trail.shift();
       if (t - anchor.t > QUICK) anchor = trail[0];
       var d = swipeWay(e.clientX - anchor.x, e.clientY - anchor.y, reach);
       if (d) {
+        if (d !== way) turnedAt = t;
         setWay(d);
         anchor = here;          // the next swipe counts from here
         trail = [here];
@@ -313,8 +329,8 @@
       // tick), so it is not cancelled there.
       if (!ios) stop(e);
       use();
-      wallTouch[e.pointerId] = { x: e.clientX, y: e.clientY, done: false };
-      var wr = walls.getBoundingClientRect(), r = Math.max(reach * 2.2, 30);
+      wallTouch[e.pointerId] = { x: e.clientX, y: e.clientY, t: now(e), done: false };
+      var wr = walls.getBoundingClientRect(), r = Math.max(reach * 1.6, 30);
       spot.style.left = Math.round(e.clientX - wr.left - r) + "px";
       spot.style.top = Math.round(e.clientY - wr.top - r) + "px";
       spot.style.width = spot.style.height = Math.round(r * 2) + "px";
@@ -331,8 +347,11 @@
       if (!w) return false;
       delete wallTouch[e.pointerId];
       if (!Object.keys(wallTouch).length) spot.classList.remove("on");
-      if (!w.done && e.type === "pointerup") {
-        var side = padSide(e.clientX - (box.x + box.size / 2), e.clientY - (box.y + box.size / 2), box.size);
+      // a quick tap on the brick pad (or just off its edge)
+      var m = box.size * PAD_EDGE;
+      var onPad = w.x >= box.x - m && w.x <= box.x + box.size + m && w.y >= box.y - m && w.y <= box.y + box.size + m;
+      if (!w.done && e.type === "pointerup" && onPad && now(e) - w.t <= TAP) {
+        var side = padSide(w.x - (box.x + box.size / 2), w.y - (box.y + box.size / 2), box.size);
         if (side) dropWall(side, e.pointerId, false);
       }
       return true;
@@ -378,6 +397,7 @@
       steer.classList.remove("down");
       DIRS.forEach(function (k) { held[k] = false; arrows[k].classList.remove("on"); });
       way = null;
+      turnedAt = -1e9;
       for (var id in owner) owner[id].classList.remove("on");
       owner = {};
       wallTouch = {};
@@ -393,7 +413,7 @@
       var vw = win.innerWidth || 0, vh = win.innerHeight || 0;
       portrait = vh > vw;
       root.classList.toggle("portrait", portrait && mode !== "off");
-      reach = Math.max(10, Math.min(22, Math.min(vw, vh) * 0.035));
+      reach = Math.max(18, Math.min(36, Math.min(vw, vh) * 0.06));
       var r = canvas.getBoundingClientRect();
       if (!r.width || !vw) return;
       var panel = r.width * PANEL;
@@ -474,6 +494,7 @@
       canBuzz: canVibrate || ios,
       ios: ios,
       forget: function () { pressed = {}; },
+      reach: function () { return reach; },
       mode: function () { return mode; },
       portrait: function () { return (win.innerHeight || 0) > (win.innerWidth || 0); },
       root: root
