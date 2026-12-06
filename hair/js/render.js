@@ -652,11 +652,11 @@
     // A phone or tablet: the on-screen controls (touch.js).
     touch: {
       start: "Tap to start",
-      walls: "Drop a wall: tap that side of the brick pad",
+      walls: "Drop a wall: flick that way on the right half",
       wallKeys: { up: "\u25b2", left: "\u25c0", right: "\u25b6", down: "\u25bc" },
       wallColors: { up: "#b5452c", left: "#b5452c", right: "#b5452c", down: "#b5452c" },
       pause: "",
-      bottom: "Swipe on the left to steer     Tap the bricks: drop walls     \u2630: settings",
+      bottom: "Left half: swipe to steer     Right half: flick to drop a wall     \u2630: settings",
       choose: "Tap a row to choose it",
       change: "Tap a row to change it     \u2715: close",
       over: "Tap: play again     \u2630: title"

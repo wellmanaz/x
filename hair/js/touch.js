@@ -1,17 +1,20 @@
 /* Hair Force One: on-screen controls for a phone or tablet.
  *
- * Steering, left thumb: swipe anywhere left of the brick pad (the maze
- * included). Where the thumb lands does not matter, only which way it
- * moves: a short swipe sets the way he goes next, and he takes it at the
- * next opening (so a swipe can come early). The thumb can stay down and
- * swipe again any way; each new way counts from where the last one was
- * read, so a turn back needs no more than the first. A ring shows under
- * the thumb while it is down, and a faint one where it rests.
+ The screen is split down the middle, one half for each thumb, and
+ * neither half cares where the thumb is, only which way it moves, so a
+ * thumb that drifts (there are no buttons to feel) still works.
  *
- * Walls, right thumb: the brick pad. A touch anywhere in the right-hand
- * column drops a wall on the side of the pad it lands on (above, below,
- * left or right of its middle), so a touch between the drawn buttons
- * still counts.
+ * Steering, left half (the maze included): a short, quick swipe sets the
+ * way he goes next, and he takes it at the next opening (so a swipe can
+ * come early). The thumb can stay down and swipe again any way; each new
+ * way counts from where the last one was read. A thumb creeping slowly
+ * turns nothing: only the last quarter second of movement counts. A ring
+ * shows under the thumb while it is down.
+ *
+ * Walls, right half: flick the way the wall should go, from wherever the
+ * thumb lands. A tap without a flick reads which side of the brick pad's
+ * middle it lands on (above, below, left or right), as the drawn buttons
+ * show. One wall per touch.
  *
  * A small button at the top right pauses in the maze, opens settings on
  * the title, closes a menu, and goes back to the title after a game.
@@ -20,9 +23,9 @@
  * Haptics: Android phones buzz through the Vibration API (buzz(), called
  * by app.js on a turn, a wall, a catch and so on). iPhones have no such
  * API; the one buzz a page can get there is the tick of a switch control
- * that the finger itself taps, so the brick pad is the label of a hidden
- * switch, and each tap on it ticks (as the finger lifts). Swipes cannot
- * tick on an iPhone.
+ * that the finger itself taps, so the right half is the label of a hidden
+ * switch, and each tap on it ticks (as the finger lifts). Swipes and
+ * flicks cannot tick on an iPhone.
  *
  * input.js reads it all each frame with take(): held directions, and the
  * presses since the last read (a, b, x, y, menu, and newly set ways).
@@ -50,6 +53,9 @@
   }
 
   var BTN_OF = { up: "y", left: "x", right: "b", down: "a" };   // as the face buttons
+  var QUICK = 250;          // ms: a swipe must cover its reach within this
+  var FLICK = 1.4;          // a flick goes this many reaches (a tap may roll a little)
+  var FLASH = 8;            // frames a tapped brick button stays lit
   var DIRS = ["up", "down", "left", "right"];
 
   // Android buzz patterns (milliseconds on, off, on...).
@@ -80,6 +86,9 @@
     ".hf-steer .arrow{position:absolute;width:0;height:0;pointer-events:none;display:none}",
     ".hf-steer.down .arrow.on{display:block}",
     ".hf-walls .pad{position:absolute;pointer-events:none}",
+    ".hf-walls .spot{position:absolute;display:none;border-radius:50%;box-sizing:border-box;pointer-events:none;",
+    "border:3px solid rgba(255,212,71,.6);background:rgba(255,212,71,.08)}",
+    ".hf-walls .spot.on{display:block}",
     ".hf-walls .b{position:absolute;width:44%;height:44%;border-radius:50%;box-sizing:border-box;",
     "border:2px solid #f0a48c;background:#b5452c;color:#fff;display:flex;align-items:center;",
     "justify-content:center;box-shadow:inset 0 -4px 0 rgba(60,12,4,.45);text-shadow:0 1px 2px #000;line-height:1}",
@@ -131,7 +140,10 @@
     var mode = "off", portrait = false;
     var reach = 14;          // how far a swipe goes before it counts (px)
     var steerId = null, anchor = null, start = null, way = null;
+    var trail = [];          // the steering thumb's recent points, {x, y, t}
     var owner = {};          // pointer id -> the brick button or menu button it pressed
+    var wallTouch = {};      // pointer id -> {x, y, done} for a touch on the right half
+    var flashes = [];        // tapped brick buttons still lit: {el, n}
     var box = { x: 0, y: 0, size: 0 };   // the brick pad, on screen
 
     var style = doc.createElement("style");
@@ -195,6 +207,9 @@
       pad.appendChild(b);
     });
     walls.appendChild(pad);
+    var spot = doc.createElement("div");
+    spot.className = "spot";
+    walls.appendChild(spot);
     root.appendChild(walls);
 
     var menu = doc.createElement("button");
@@ -213,6 +228,10 @@
     if (haptic) body.appendChild(haptic);
 
     function stop(e) { if (e.cancelable) e.preventDefault(); }
+    function now(e) {
+      var p = win.performance;
+      return p && p.now ? p.now() : (e && e.timeStamp) || Date.now();
+    }
     function use() { if (hooks.use) hooks.use(); }
 
     // ---- steering ----
@@ -255,7 +274,8 @@
       use();
       if (steerId !== null) return;            // one thumb steers
       steerId = e.pointerId;
-      anchor = { x: e.clientX, y: e.clientY };
+      anchor = { x: e.clientX, y: e.clientY, t: now(e) };
+      trail = [anchor];
       start = { x: e.clientX, y: e.clientY };
       way = null;
       steer.classList.add("down");
@@ -263,26 +283,60 @@
     });
     function steerMove(e) {
       if (e.pointerId !== steerId) return;
+      var t = now(e), here = { x: e.clientX, y: e.clientY, t: t };
+      // Only the last QUICK ms count: a slow creep moves the anchor along
+      // with it and never turns him.
+      trail.push(here);
+      while (trail.length > 1 && t - trail[0].t > QUICK) trail.shift();
+      if (t - anchor.t > QUICK) anchor = trail[0];
       var d = swipeWay(e.clientX - anchor.x, e.clientY - anchor.y, reach);
       if (d) {
         setWay(d);
-        anchor = { x: e.clientX, y: e.clientY };   // the next swipe counts from here
+        anchor = here;          // the next swipe counts from here
+        trail = [here];
       }
       showStick(e.clientX, e.clientY);
     }
 
     // ---- the brick pad ----
+    // A flick drops its wall as soon as it is a flick; a tap drops one as
+    // the thumb lifts, by the side of the pad it landed on.
+    function dropWall(side, id, hold) {
+      pressed[BTN_OF[side]] = true;
+      var b = wallBtn[side];
+      b.classList.add("on");
+      if (hold) owner[id] = b;
+      else flashes.push({ el: b, n: FLASH });
+    }
     walls.addEventListener("pointerdown", function (e) {
       // On an iPhone the tap must go on to click the switch (that is the
       // tick), so it is not cancelled there.
       if (!ios) stop(e);
       use();
-      var side = padSide(e.clientX - (box.x + box.size / 2), e.clientY - (box.y + box.size / 2), box.size);
-      if (!side) return;
-      pressed[BTN_OF[side]] = true;
-      wallBtn[side].classList.add("on");
-      owner[e.pointerId] = wallBtn[side];
+      wallTouch[e.pointerId] = { x: e.clientX, y: e.clientY, done: false };
+      var wr = walls.getBoundingClientRect(), r = Math.max(reach * 2.2, 30);
+      spot.style.left = Math.round(e.clientX - wr.left - r) + "px";
+      spot.style.top = Math.round(e.clientY - wr.top - r) + "px";
+      spot.style.width = spot.style.height = Math.round(r * 2) + "px";
+      spot.classList.add("on");
     });
+    function wallMove(e) {
+      var w = wallTouch[e.pointerId];
+      if (!w || w.done) return;
+      var d = swipeWay(e.clientX - w.x, e.clientY - w.y, reach * FLICK);
+      if (d) { w.done = true; dropWall(d, e.pointerId, true); }
+    }
+    function wallLift(e) {
+      var w = wallTouch[e.pointerId];
+      if (!w) return false;
+      delete wallTouch[e.pointerId];
+      if (!Object.keys(wallTouch).length) spot.classList.remove("on");
+      if (!w.done && e.type === "pointerup") {
+        var side = padSide(e.clientX - (box.x + box.size / 2), e.clientY - (box.y + box.size / 2), box.size);
+        if (side) dropWall(side, e.pointerId, false);
+      }
+      return true;
+    }
     if (ios) walls.addEventListener("click", function (e) { e.stopPropagation(); });
 
     menu.addEventListener("pointerdown", function (e) {
@@ -295,9 +349,9 @@
 
     // Moves and lifts are followed on the window, so a thumb that slides
     // off a control still lets go of it.
-    win.addEventListener("pointermove", steerMove);
+    win.addEventListener("pointermove", function (e) { steerMove(e); wallMove(e); });
     function lift(e) {
-      var was = false;
+      var was = wallLift(e);
       if (e.pointerId === steerId) {
         steerId = null;
         steer.classList.remove("down");
@@ -326,6 +380,11 @@
       way = null;
       for (var id in owner) owner[id].classList.remove("on");
       owner = {};
+      wallTouch = {};
+      spot.classList.remove("on");
+      flashes.forEach(function (f) { f.el.classList.remove("on"); });
+      flashes = [];
+      trail = [];
       pressed = {};
     }
 
@@ -342,15 +401,14 @@
       var bottom = Math.min(vh, r.bottom) - 10;
       // the brick pad: as big as the right-hand column allows
       var size = Math.max(100, Math.min(roomR - 12, vh * 0.56, 240));
-      var colX = vw - roomR;
       var padX = Math.min(vw - 4 - size, vw - roomR / 2 - size / 2), padY = bottom - size;
-      var top = Math.max(r.top + r.height * 0.3, padY - size * 0.15);
-      place(walls, colX, top, roomR, vh - top);
-      place(pad, padX - colX, padY - top, size, size);
+      // the right half of the screen is for walls, the left half steers
+      var split = Math.round(vw / 2);
+      place(walls, split, 0, vw - split, vh);
+      place(pad, padX - split, padY, size, size);
       box = { x: padX, y: padY, size: size };
       Object.keys(wallBtn).forEach(function (k) { wallBtn[k].style.fontSize = Math.round(size * 0.17) + "px"; });
-      // the steering area: everything left of the brick pad's column
-      place(steer, 0, 0, colX, vh);
+      place(steer, 0, 0, split, vh);
       var g = Math.max(90, Math.min(roomL - 16, vh * 0.42, 200));
       ring(ghost, roomL / 2, bottom - g / 2, g / 2);
       ghost.firstChild.style.fontSize = Math.round(g * 0.12) + "px";
@@ -382,6 +440,11 @@
     }
 
     function take() {
+      flashes = flashes.filter(function (f) {
+        if (--f.n > 0) return true;
+        if (!Object.keys(owner).some(function (id) { return owner[id] === f.el; })) f.el.classList.remove("on");
+        return false;
+      });
       var out = { held: { left: held.left, right: held.right, up: held.up, down: held.down }, pressed: pressed };
       pressed = {};
       return out;

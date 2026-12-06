@@ -5,7 +5,7 @@
   "use strict";
   var NEWS = {
     date: "Dec 6",
-    text: "Easier on phones: swipe on the left to steer, tap the brick pad to drop walls. Android buzzes."
+    text: "Phones: swipe the left half to steer, flick the right half to drop a wall. No aiming needed."
   };
   if (typeof module === "object" && module.exports) module.exports = NEWS;
   else { root.HF = root.HF || {}; root.HF.NEWS = NEWS; }

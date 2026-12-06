@@ -615,14 +615,14 @@ function makePad() {
     gctx.fillText = rf; gctx.strokeText = rs;
     shot("20-phone-title");
     check("touched, the title gives phone directions and shows the settings button", ui.screen === "title" &&
-      seen.includes("Tap to start") && seen.includes("Drop a wall: tap that side of the brick pad") &&
-      seen.some((x) => /Swipe on the left to steer/.test(x)) && !troot.hidden && troot.getAttribute("data-mode") === "title" &&
+      seen.includes("Tap to start") && seen.includes("Drop a wall: flick that way on the right half") &&
+      seen.some((x) => /Left half: swipe to steer/.test(x)) && !troot.hidden && troot.getAttribute("data-mode") === "title" &&
       menuBtn.textContent === "☰");
     const b = padBox(), mazeR = toScreen(780, 0)[0];
-    check("swiping covers everything left of the right-hand panel; the brick pad fills that panel, thumb-sized",
-      px(steer, "left") === 0 && px(steer, "width") >= mazeR && px(steer, "height") === 390 &&
-      px(walls, "left") >= mazeR && Math.abs(px(walls, "left") - px(steer, "width")) <= 1 &&
-      b.s >= 150 && b.x >= px(walls, "left") && b.x + b.s <= 844 && b.y + b.s <= 390,
+    check("the screen splits down the middle, a half for each thumb; the brick pad fills the right-hand panel",
+      px(steer, "left") === 0 && px(steer, "width") === 422 && px(steer, "height") === 390 &&
+      px(walls, "left") === 422 && px(walls, "width") === 422 && px(walls, "top") === 0 && px(walls, "height") === 390 &&
+      b.s >= 150 && b.x >= mazeR && b.x + b.s <= 844 && b.y + b.s <= 390,
       [px(steer, "width"), px(walls, "left"), b.x, b.y, b.s, mazeR].map(Math.round).join(" "));
   }
   {
@@ -651,7 +651,7 @@ function makePad() {
     const way = ["left", "right", "up", "down"].find((dd) => E.heroOpen(gt, tx + STEP1[dd][0], ty + STEP1[dd][1]));
     const nb = buzzes.length;
     // a thumb lands on the maze itself and swipes 30 px
-    const [sx, sy] = toScreen(480, 270);
+    const [sx, sy] = toScreen(300, 270);
     finger(steer, "pointerdown", sx, sy, 3);
     finger(steer, "pointermove", sx + STEP1[way][0] * 12, sy + STEP1[way][1] * 12, 3);
     const early = gt.player.want;
@@ -677,6 +677,27 @@ function makePad() {
       !steer.classList.contains("down") && !steer.querySelector(".arrow.on") && w3 && w3[0] === STEP1[back][0] && w3[1] === STEP1[back][1]);
   }
   {
+    // A thumb that creeps (40 px over a second) turns nothing; a quick
+    // swipe from there still does.
+    let fake = 100000;
+    w.performance.now = () => fake;
+    const tookOver = w.performance.now() === 100000;
+    standStill(gt);
+    const nb = buzzes.length;
+    const [sx, sy] = toScreen(300, 200);
+    finger(steer, "pointerdown", sx, sy, 6);
+    for (let i = 1; i <= 10; i++) { fake += 100; finger(steer, "pointermove", sx, sy + i * 4, 6); }
+    const crept = !steer.querySelector(".arrow.on") && buzzes.length === nb && !gt.player.want;
+    fake += 16;
+    finger(steer, "pointermove", sx, sy + 65, 6);
+    const quick = steer.querySelector('.arrow[data-d="down"]').classList.contains("on") && buzzes.length === nb + 1;
+    finger(steer, "pointerup", sx, sy + 65, 6);
+    delete w.performance.now;
+    frames(1);
+    check("a thumb creeping slowly turns nothing; a quick swipe from there still does", tookOver && crept && quick,
+      [tookOver, crept, quick].join(" "));
+  }
+  {
     const [hx2, hy2] = standStill(gt);
     gt.bricks = 6; gt.walls = [];
     const step1 = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -692,16 +713,17 @@ function makePad() {
     for (const dir of ["left", "up", "right", "down"]) {
       const dd = step1[dir], room = E.wallSpot(gt, dir), n = gt.walls.length;
       finger(walls, "pointerdown", spots[dir][0], spots[dir][1], 9);
-      litAll = litAll && walls.querySelector(".b." + dir).classList.contains("on");
       frames(2);
       finger(walls, "pointerup", spots[dir][0], spots[dir][1], 9);
+      litAll = litAll && walls.querySelector(".b." + dir).classList.contains("on");
       frames(1);
       const w2 = gt.walls[gt.walls.length - 1];
       const ok = room ? gt.walls.length === n + 1 && w2.x === hx2 + dd[0] && w2.y === hy2 + dd[1] : gt.walls.length === n;
       if (room) built++;
       tried.push(dir + (room ? ":built" : ":no room") + (ok ? "" : ":WRONG"));
     }
-    check("a touch on any side of the brick pad drops a wall that side, even between the buttons", ui.screen === "game" &&
+    frames(10);
+    check("a tap on any side of the brick pad drops a wall that side, even between the buttons", ui.screen === "game" &&
       litAll && tried.every((t) => !/WRONG/.test(t)) && built > 0 && !walls.querySelector(".b.on"), tried.join(" "));
     check("each wall buzzes; a press with no room buzzes twice short",
       buzzes.slice(nb).every((p) => p === 18 || JSON.stringify(p) === "[8,50,8]") &&
@@ -711,10 +733,30 @@ function makePad() {
     const room = E.wallSpot(gt, "up"), n = gt.walls.length;
     const colTop = px(walls, "top");
     finger(walls, "pointerdown", cx, colTop + 4, 9); frames(2); finger(walls, "pointerup", cx, colTop + 4, 9); frames(1);
-    check("the whole right-hand column is the brick pad: a touch above it drops a wall upward",
+    check("the whole right half counts: a tap high above the pad drops a wall upward",
       room ? gt.walls.length === n + 1 : gt.walls.length === n, room ? "room" : "no room");
+    {
+      // a flick from wherever the right thumb lands, here on the maze's right side
+      const [fhx, fhy] = standStill(gt);
+      gt.bricks = 6; gt.walls = [];
+      const dir = ["up", "down", "left", "right"].find((dd) => E.wallSpot(gt, dd));
+      const dd = step1[dir], [fx, fy] = toScreen(700, 300);
+      finger(walls, "pointerdown", fx, fy, 11);
+      const spotOn = walls.querySelector(".spot").classList.contains("on");
+      finger(walls, "pointermove", fx + dd[0] * 10, fy + dd[1] * 10, 11);
+      finger(walls, "pointermove", fx + dd[0] * 30, fy + dd[1] * 30, 11);
+      frames(2);
+      const w4 = gt.walls[0];
+      const dropped = gt.walls.length === 1 && w4.x === fhx + dd[0] && w4.y === fhy + dd[1];
+      finger(walls, "pointermove", fx + dd[0] * 30 - dd[1] * 60, fy + dd[1] * 30 - dd[0] * 60, 11);
+      finger(walls, "pointerup", fx + dd[0] * 30 - dd[1] * 60, fy + dd[1] * 30 - dd[0] * 60, 11);
+      frames(12);
+      check("a flick anywhere on the right half drops a wall that way at once, one per touch", spotOn && dropped &&
+        gt.walls.length === 1 && !walls.querySelector(".spot.on") && !walls.querySelector(".b.on") && !steer.querySelector(".arrow.on"),
+        dir + " " + [spotOn, dropped, gt.walls.length].join(" "));
+    }
     const nw = gt.walls.length;
-    const [mx, my] = toScreen(480, 270);
+    const [mx, my] = toScreen(300, 270);
     finger(steer, "pointerdown", mx, my, 5); frames(2); finger(steer, "pointerup", mx, my, 5); frames(1);
     check("a tap on the maze without a swipe drops no wall and turns nothing", gt.walls.length === nw && ui.screen === "game" &&
       !steer.querySelector(".arrow.on"));
