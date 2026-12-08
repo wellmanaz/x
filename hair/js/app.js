@@ -46,7 +46,15 @@
   // On a phone: swipe steering and a brick pad beside the maze (touch.js).
   var touch = HF.touch.create(document, window, canvas, {
     use: function () { input.useTouch(); },
-    gesture: function () { A.unlock(); }
+    gesture: function () { A.unlock(); },
+    // the way the hero is going (or facing, standing still), so a swipe
+    // across it counts as a turn sooner
+    heading: function () {
+      var g = ui.game;
+      if (ui.screen !== "game" || !g || !g.player) return null;
+      var p = g.player, dx = p.dx || p.dy ? p.dx : p.face[0], dy = p.dx || p.dy ? p.dy : p.face[1];
+      return dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : dy > 0 ? "down" : null;
+    }
   });
   touch.setBuzz(settings.vibration);
   input.attach(touch);

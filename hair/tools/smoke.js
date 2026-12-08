@@ -582,6 +582,10 @@ function makePad() {
     check("a swipe counts once it has gone far enough and clearly one way",
       sw(5, 3, 14) === null && sw(20, 2, 14) === "right" && sw(-3, -30, 14) === "up" && sw(2, 16, 14) === "down" &&
       sw(15, 13, 14) === null && sw(28, 20, 14) === null && sw(40, 36, 14) === "right" && sw(-16, 1, 14) === "left");
+    const tw = w.HF.touch.turnWay;
+    check("a stray across his way counts as a turn sooner, if it leans more across than along",
+      tw(2, 13, 20, "x") === "down" && tw(2, 11, 20, "x") === null && tw(15, -12, 20, "x") === "up" && tw(30, 13, 20, "x") === null &&
+      tw(-13, 4, 20, "y") === "left" && tw(9, 40, 20, "y") === null && tw(40, 0, 20, "x") === null && tw(0, 30, 20, null) === null);
     const ps = w.HF.touch.padSide;
     check("the brick pad reads which side of its middle a touch lands on",
       ps(2, 2, 200) === null && ps(-50, 10, 200) === "left" && ps(30, -60, 200) === "up" && ps(70, 69, 200) === "right" && ps(0, 90, 200) === "down");
@@ -653,6 +657,7 @@ function makePad() {
     const BACK = { up: "down", down: "up", left: "right", right: "left" };
     const [tx, ty] = standStill(gt);
     const way = ["left", "right", "up", "down"].find((dd) => E.heroOpen(gt, tx + STEP1[dd][0], ty + STEP1[dd][1]));
+    gt.player.face = STEP1[BACK[way]];       // facing the other way: going `way` is going back
     const nb = buzzes.length;
     // a thumb lands on the maze itself and swipes 30 px
     const [sx, sy] = toScreen(300, 270);
@@ -663,7 +668,7 @@ function makePad() {
     finger(steer, "pointermove", sx + STEP1[way][0] * 30, sy + STEP1[way][1] * 30, 3);
     frames(12);
     const lit = steer.querySelector('.arrow[data-d="' + way + '"]').classList.contains("on");
-    check("a swipe anywhere on the left runs him that way (a smaller one does nothing), lights that arrow and buzzes", !early && lit &&
+    check("a swipe back anywhere on the left runs him that way (a smaller one does nothing), lights that arrow and buzzes", !early && lit &&
       steer.classList.contains("down") && gt.player.dx === STEP1[way][0] && gt.player.dy === STEP1[way][1] &&
       (gt.player.x !== tx || gt.player.y !== ty) && buzzes.length === nb + 1 && buzzes[nb] === 8, way + " " + JSON.stringify(buzzes.slice(nb)));
     // the thumb stays down and swipes back: counted from where it was, not where it landed
@@ -700,6 +705,7 @@ function makePad() {
     fake += 1000;
     const tookOver = w.performance.now() === fake;
     standStill(gt);
+    gt.player.face = [0, -1];                 // facing up: creeping down is along his way
     const nb = buzzes.length;
     const [sx, sy] = toScreen(300, 200);
     finger(steer, "pointerdown", sx, sy, 6);
@@ -710,8 +716,56 @@ function makePad() {
     const quick = steer.querySelector('.arrow[data-d="down"]').classList.contains("on") && buzzes.length === nb + 1;
     finger(steer, "pointerup", sx, sy + 65, 6);
     frames(1);
-    check("a thumb creeping slowly turns nothing; a quick swipe from there still does", tookOver && crept && quick,
+    check("a thumb creeping slowly along his way turns nothing; a quick swipe from there still does", tookOver && crept && quick,
       [tookOver, crept, quick].join(" "));
+  }
+  {
+    // Across his way, a turn is logged as soon as the thumb strays far
+    // enough, however slowly, mid-swipe or not.
+    const T14 = T.reach() * 0.6;
+    const lit = (d) => steer.querySelector('.arrow[data-d="' + d + '"]').classList.contains("on");
+    standStill(gt);
+    gt.player.face = [1, 0];                  // facing right
+    let nb = buzzes.length;
+    const [sx, sy] = toScreen(300, 200);
+    fake += 1000;
+    finger(steer, "pointerdown", sx, sy, 11);
+    let early = false;
+    for (let i = 1; i <= 3; i++) { fake += 100; finger(steer, "pointermove", sx, sy + i * 4, 11); early = early || lit("down"); }
+    fake += 100; finger(steer, "pointermove", sx, sy + 16, 11);
+    const slow = !early && lit("down") && buzzes.length === nb + 1 && 16 >= T14 && 12 < T14;
+    finger(steer, "pointerup", sx, sy + 16, 11); frames(1);
+    // drifting along his way first, then straying up: still a turn
+    standStill(gt); gt.player.face = [1, 0]; nb = buzzes.length;
+    fake += 1000; finger(steer, "pointerdown", sx, sy, 12);
+    fake += 60; finger(steer, "pointermove", sx + 10, sy, 12);
+    const notYet = !steer.querySelector(".arrow.on");
+    fake += 60; finger(steer, "pointermove", sx + 12, sy - 15, 12);
+    const mid = notYet && lit("up") && buzzes.length === nb + 1;
+    finger(steer, "pointerup", sx + 12, sy - 15, 12); frames(1);
+    // a quick swipe back with a wobble is still back, not a turn
+    standStill(gt); gt.player.face = [1, 0]; nb = buzzes.length;
+    fake += 1000; finger(steer, "pointerdown", sx, sy, 13);
+    fake += 30; finger(steer, "pointermove", sx - 20, sy + 8, 13);
+    fake += 30; finger(steer, "pointermove", sx - 40, sy + 16, 13);
+    const back = lit("left") && !lit("down") && buzzes.length === nb + 1;
+    finger(steer, "pointerup", sx - 40, sy + 16, 13); frames(1);
+    check("a thumb straying across his way logs that turn at once, even slowly or mid-swipe; a wobbly swipe back is still back",
+      slow && mid && back, [slow, mid, back].join(" "));
+    // a long swipe carries on, then hooks: one turn; a later stray: the next turn
+    standStill(gt); gt.player.face = [1, 0]; nb = buzzes.length;
+    fake += 1000; finger(steer, "pointerdown", sx, sy, 14);
+    fake += 40; finger(steer, "pointermove", sx, sy - 18, 14);           // turn up
+    gt.player.face = [0, -1];                 // say he takes it at once: the hook is now across his way
+    for (let i = 1; i <= 6; i++) { fake += 60; finger(steer, "pointermove", sx, sy - 18 - i * 12, 14); }   // carries on up
+    fake += 60; finger(steer, "pointermove", sx + 25, sy - 92, 14);      // the hook
+    fake += 60; finger(steer, "pointermove", sx + 27, sy - 92, 14);
+    const once = lit("up") && buzzes.length === nb + 1;
+    fake += 300; finger(steer, "pointermove", sx + 29, sy - 92, 14);
+    fake += 200; finger(steer, "pointermove", sx + 29 + 16, sy - 92, 14); // a deliberate stray right
+    const next = lit("right") && buzzes.length === nb + 2;
+    finger(steer, "pointerup", sx + 45, sy - 92, 14); frames(1);
+    check("a long swipe that hooks at its end turns him once; straying across afterwards is the next turn", once && next, [once, next].join(" "));
   }
   {
     const [hx2, hy2] = standStill(gt);

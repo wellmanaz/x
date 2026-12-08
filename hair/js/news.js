@@ -4,8 +4,8 @@
 (function (root) {
   "use strict";
   var NEWS = {
-    date: "Dec 6",
-    text: "Phones: swipe the left half to steer, flick the right half to drop a wall. No aiming needed."
+    date: "Dec 8",
+    text: "Phones: turns register the moment your steering thumb strays sideways, mid-swipe or not."
   };
   if (typeof module === "object" && module.exports) module.exports = NEWS;
   else { root.HF = root.HF || {}; root.HF.NEWS = NEWS; }

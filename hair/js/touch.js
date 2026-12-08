@@ -1,17 +1,20 @@
 /* Hair Force One: on-screen controls for a phone or tablet.
  *
- The screen is split down the middle, one half for each thumb, and
+ * The screen is split down the middle, one half for each thumb, and
  * neither half cares where the thumb is, only which way it moves, so a
  * thumb that drifts (there are no buttons to feel) still works.
  *
- * Steering, left half (the maze included): a quick swipe of about 6% of
- * the screen's height sets the way he goes next, and he takes it at the
- * next opening (so a swipe can come early). The thumb can stay down and
- * swipe again any way; each new way counts from where the last one was
- * read. A thumb creeping slowly turns nothing: only the last third of a
- * second of movement counts. Just after a turn, movement is ignored for a
- * moment, so the hook at the end of a swipe is not a second turn. A ring
- * shows under the thumb while it is down.
+ * Steering, left half (the maze included): the thumb sets the way he goes
+ * next, and he takes it at the next opening (so it can come early).
+ * A turn (across the way he is going) is logged as soon as the thumb
+ * strays that way by about 3.6% of the screen's height, at any speed,
+ * mid-swipe or not; it only has to lean more across than along. Going
+ * straight back takes a quick, clear swipe of about 6% (a thumb creeping
+ * along his way turns nothing: only the last third of a second counts).
+ * The thumb can stay down and keep steering; each new way counts from
+ * where the last one was read. While the thumb carries on the way it just
+ * turned, and for a moment after, movement is ignored, so the hook at the
+ * end of a swipe is not a second turn. A ring shows under the thumb.
  *
  * Walls, right half: flick the way the wall should go, from wherever the
  * thumb lands. A quick tap on the brick pad itself reads which side of its
@@ -49,6 +52,16 @@
     return ax >= ay ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
   }
 
+  // A turn: the thumb strays across the way he is going (along is "x" when
+  // he runs left or right, "y" when up or down) by TURN of a reach, and
+  // more across than along by BIAS; null otherwise.
+  function turnWay(dx, dy, reach, along) {
+    if (along !== "x" && along !== "y") return null;
+    var across = along === "x" ? dy : dx, by = Math.abs(along === "x" ? dx : dy);
+    if (Math.abs(across) < reach * TURN || Math.abs(across) < BIAS * by) return null;
+    return along === "x" ? (across < 0 ? "up" : "down") : (across < 0 ? "left" : "right");
+  }
+
   // The side of the brick pad a touch lands on, from its middle.
   function padSide(dx, dy, size) {
     if (Math.sqrt(dx * dx + dy * dy) < size * 0.06) return null;
@@ -58,6 +71,9 @@
   var BTN_OF = { up: "y", left: "x", right: "b", down: "a" };   // as the face buttons
   var QUICK = 300;          // ms: a swipe must cover its reach within this
   var COOL = 150;           // ms after a turn when movement is ignored
+  var TURN = 0.6;           // a turn counts at this share of a reach...
+  var BIAS = 0.7;           // ...once it is this much across for each bit along
+  var STRAY = 1000;         // ms a turn may take to stray far enough
   var FLICK = 1.25;         // a flick goes this many reaches (a tap may roll a little)
   var TAP = 300;            // ms: a touch held longer is a resting thumb, not a tap
   var PAD_EDGE = 0.12;      // a tap this far outside the drawn pad still counts
@@ -134,7 +150,8 @@
   // doc, win: the page. canvas: the game, whose place on screen sets where
   // the controls go. hooks.use(): called as a control is touched (play is
   // by touch now). hooks.gesture(): called as a finger lifts, when the
-  // browser lets a page start sound.
+  // browser lets a page start sound. hooks.heading(): the way the hero is
+  // going ("left", "right", "up", "down" or null).
   function create(doc, win, canvas, hooks) {
     hooks = hooks || {};
     var nav = win.navigator || {};
@@ -147,7 +164,7 @@
     var reach = 24;          // how far a swipe goes before it counts (px)
     var turnedAt = -1e9;     // when the last turn was read
     var steerId = null, anchor = null, start = null, way = null;
-    var trail = [];          // the steering thumb's recent points, {x, y, t}
+    var trail = [];          // the steering thumb's points since the last turn (STRAY ms at most), {x, y, t}
     var owner = {};          // pointer id -> the brick button or menu button it pressed
     var wallTouch = {};      // pointer id -> {x, y, done} for a touch on the right half
     var flashes = [];        // tapped brick buttons still lit: {el, n}
@@ -289,22 +306,41 @@
       steer.classList.add("down");
       showStick(e.clientX, e.clientY);
     });
+    // Where the thumb was ms ago (or where this way was last read).
+    function was(t, ms) {
+      var b = trail[0];
+      for (var i = 1; i < trail.length && t - trail[i].t >= ms; i++) b = trail[i];
+      return b;
+    }
+    // The way he is going ("x" or "y"), from the game, or else the last swipe.
+    function along() {
+      var h = (hooks.heading && hooks.heading()) || way;
+      return h === "left" || h === "right" ? "x" : h === "up" || h === "down" ? "y" : null;
+    }
     function steerMove(e) {
       if (e.pointerId !== steerId) return;
       var t = now(e), here = { x: e.clientX, y: e.clientY, t: t };
-      // Only the last QUICK ms count: a slow creep moves the anchor along
-      // with it and never turns him.
       if (t - turnedAt < COOL) {
-        // just turned: the rest of that swipe (or its hook) counts for nothing
+        // Just turned: the rest of that swipe, and its hook, count for
+        // nothing, for as long as the thumb carries on that way.
+        var last = trail[trail.length - 1], sx = here.x - last.x, sy = here.y - last.y;
+        var on = way === "left" ? -sx : way === "right" ? sx : way === "up" ? -sy : way === "down" ? sy : 0;
+        if (on > 0 && on >= Math.abs(way === "left" || way === "right" ? sy : sx)) turnedAt = t;
         anchor = here;
         trail = [here];
         showStick(e.clientX, e.clientY);
         return;
       }
       trail.push(here);
-      while (trail.length > 1 && t - trail[0].t > QUICK) trail.shift();
-      if (t - anchor.t > QUICK) anchor = trail[0];
-      var d = swipeWay(e.clientX - anchor.x, e.clientY - anchor.y, reach);
+      while (trail.length > 2 && t - trail[1].t >= STRAY) trail.shift();
+      // a turn, from wherever the thumb was when it started to stray
+      var from = trail[0];
+      var d = turnWay(here.x - from.x, here.y - from.y, reach, along());
+      // any other way (back the way he came): a quick, clear swipe
+      if (!d) {
+        from = was(t, QUICK);
+        d = swipeWay(here.x - from.x, here.y - from.y, reach);
+      }
       if (d) {
         if (d !== way) turnedAt = t;
         setWay(d);
@@ -501,5 +537,5 @@
     };
   }
 
-  HF.touch = { create: create, swipeWay: swipeWay, padSide: padSide, BUZZ: BUZZ };
+  HF.touch = { create: create, swipeWay: swipeWay, turnWay: turnWay, padSide: padSide, BUZZ: BUZZ };
 })();
