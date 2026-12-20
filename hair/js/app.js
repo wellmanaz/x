@@ -67,6 +67,8 @@
     popups: [],
     quote: null,         // the clip playing now (heard, not shown)
     clearPic: null,      // the picture up for a stage clear: { n: 1-5, t: seconds left }
+    clearDeck: [],       // shuffled pictures; every picture appears once before the deck repeats
+    lastClearPic: null,
     intro: null,         // the fanfare owed at the start of this stage
     acc: 0,
     last: null,
@@ -286,7 +288,23 @@
   // pause. A, B, X, Y (Enter or Space, or a tap on a phone) skips it.
   var CLEAR_PICS = 5;
   function showClearPic() {
-    ui.clearPic = { n: Math.floor(Math.random() * CLEAR_PICS) + 1, t: ui.quote ? ui.quote.t : E.C.CLEAR_TIME };
+    if (ui.clearDeck.length === 0) {
+      for (var i = 1; i <= CLEAR_PICS; i++) ui.clearDeck.push(i);
+      for (var j = ui.clearDeck.length - 1; j > 0; j--) {
+        var k = Math.floor(Math.random() * (j + 1));
+        var swap = ui.clearDeck[j];
+        ui.clearDeck[j] = ui.clearDeck[k];
+        ui.clearDeck[k] = swap;
+      }
+      if (ui.clearDeck[0] === ui.lastClearPic) {
+        swap = ui.clearDeck[0];
+        ui.clearDeck[0] = ui.clearDeck[1];
+        ui.clearDeck[1] = swap;
+      }
+    }
+    var n = ui.clearDeck.shift();
+    ui.lastClearPic = n;
+    ui.clearPic = { n: n, t: ui.quote ? ui.quote.t : E.C.CLEAR_TIME };
   }
 
   function updateGame(inp, dt) {
