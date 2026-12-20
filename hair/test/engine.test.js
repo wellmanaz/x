@@ -44,6 +44,18 @@ function rng(seed) {
 }
 const onLine = (v) => Math.abs(v - Math.round(v)) < 1e-6;
 
+test("clearLevel completes the current level", () => {
+  const g = newGame();
+  assert.equal(g.mode, "ready");
+  assert.equal(E.clearLevel(g), true);
+  assert.equal(g.mode, "clear");
+  assert.equal(g.modeT, 0);
+  assert.equal(g.coinsLeft, 0);
+  assert.equal(g.maze.item.filter((it) => it === 1).length, 0);
+  assert.equal(events(g, "clear").length, 1);
+  assert.equal(E.clearLevel(g), false);
+});
+
 // ---------- the mazes ----------
 
 test("there are four mazes, each 25 x 21", () => {

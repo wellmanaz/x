@@ -231,6 +231,22 @@
     g.events.push(e);
   }
 
+  function clearLevel(g) {
+    if (!g || g.mode === "clear" || g.mode === "over") return false;
+    var m = g.maze;
+    if (m && m.item) {
+      for (var i = 0; i < m.item.length; i++) {
+        if (m.item[i] === 1) m.item[i] = 0;
+      }
+    }
+    g.coinsLeft = 0;
+    g.mode = "clear";
+    g.modeT = 0;
+    g.walls = [];
+    emit(g, "clear");
+    return true;
+  }
+
   function addScore(g, pts, x, y, label) {
     g.score += pts;
     if (x != null) emit(g, "score", { pts: pts, x: x, y: y, label: label || null });
@@ -693,7 +709,7 @@
 
   return {
     C: C, DIFFICULTY: DIFFICULTY, MAZES: MAZES, CHASERS: CHASERS, BONUS_KINDS: BONUS_KINDS,
-    build: build, createGame: createGame, step: step, tuning: tuning,
+    build: build, createGame: createGame, clearLevel: clearLevel, step: step, tuning: tuning,
     heroOpen: heroOpen, chaserOpen: chaserOpen, distances: distances,
     wallSpot: wallSpot, buildWall: buildWall, chaseTarget: chaseTarget, nextCentre: nextCentre
   };

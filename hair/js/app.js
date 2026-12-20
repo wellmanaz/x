@@ -292,6 +292,7 @@
   function updateGame(inp, dt) {
     var g = ui.game;
     if (inp.pressed.menu || inp.pressed.esc) { pause(); return; }
+    if (inp.pressed.clear) E.clearLevel(g);
     var hold = false;
     if (ui.clearPic) {
       ui.clearPic.t -= dt;

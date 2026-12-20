@@ -8,8 +8,9 @@
  *   The pad is read every frame; presses that land between game steps are
  *   kept for the next step (app.js).
  * Keyboard: arrows / WASD to move, Space Z Enter = A, X = X, Esc Backspace
- * = B in menus, P = Menu. In the maze I J K L drop a wall up, left, down,
- * right, Space Z Enter and X drop one down and left, and Esc pauses.
+ * = B in menus, P = Menu, Q clears the current level. In the maze I J K L
+ * drop a wall up, left, down, right, Space Z Enter and X drop one down and
+ * left, and Esc pauses.
  * Edge can also send "Gamepad..." key names; those are ignored while the
  * Gamepad API is already delivering the same pad.
  * device() says which to show directions for: "pad" on an Xbox (its
@@ -48,7 +49,8 @@
     p: "menu", P: "menu", GamepadMenu: "menu",
     GamepadY: "y",
     i: "wallup", I: "wallup", k: "walldown", K: "walldown",
-    j: "wallleft", J: "wallleft", l: "wallright", L: "wallright"
+    j: "wallleft", J: "wallleft", l: "wallright", L: "wallright",
+    q: "clear", Q: "clear"
   };
   // The side each face button drops a wall on, in the maze.
   var WALL_OF = { y: "up", a: "down", x: "left", b: "right" };
@@ -148,7 +150,7 @@
     function poll(frameTime) {
       var t = frameTime != null ? frameTime : now();
       var held = { left: !!keyHeld.left, right: !!keyHeld.right, up: !!keyHeld.up, down: !!keyHeld.down };
-      var pressed = { a: false, b: false, x: false, y: false, menu: false, esc: false, wall: null,
+      var pressed = { a: false, b: false, x: false, y: false, menu: false, esc: false, clear: false, wall: null,
         left: false, right: false, up: false, down: false };
       for (var k in keyPressed) if (keyPressed[k]) pressed[k] = true;
       keyPressed = {};
