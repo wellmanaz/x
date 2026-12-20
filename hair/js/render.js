@@ -955,6 +955,9 @@
     outlined(ctx, "HAIR", cx, 112, 96, "#ffd447");
     outlined(ctx, "FORCE ONE", cx, 184, 60, "#ff5a4e");
     text(ctx, "Grab the gold. Dodge the paperwork.", cx, 220, 20, "#e8ebff", "center", "normal");
+    // how many games everyone has played (plays.js), top right (left of
+    // the phone's round menu button)
+    if (info.plays) text(ctx, info.plays, info.device === "touch" ? 872 : 944, 24, 14, "#8a8fae", "right", "bold", MONO);
 
     if (!info.menuOpen) {
       var cc = controls(info.device);

@@ -41,6 +41,9 @@
   var nextLine = Q.dealer();
   var music = M.createPlayer(A.live);
   var introN = 0;
+  // The shared count of games played, for the title screen (plays.js).
+  var plays = HF.plays.create(typeof window.fetch === "function" ? window.fetch.bind(window) : null);
+  plays.load();
 
   var input = HF.input.create(window);
   // On a phone: swipe steering and a brick pad beside the maze (touch.js).
@@ -198,9 +201,11 @@
     ui.intro = ++introN;
     // The music opens with its own fanfare; without it, a little jingle.
     if (!settings.music) A.play("start");
+    plays.played();
   }
 
   function toTitle() {
+    plays.load();
     ui.screen = "title";
     ui.menu = null;
     ui.game = null;
@@ -370,7 +375,7 @@
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
     var info = { hi: ui.hi, popups: ui.popups, menuOpen: !!ui.menu, news: HF.NEWS, clearPic: ui.clearPic,
-      device: input.device(), xbox: input.onXbox };
+      device: input.device(), xbox: input.onXbox, plays: plays.label() };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
     } else {
@@ -478,7 +483,7 @@
   });
 
   HF.app = {
-    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music, input: input, touch: touch,
+    ui: ui, settings: settings, frame: frame, startGame: startGame, back: back, music: music, input: input, touch: touch, plays: plays,
     leave: function () { leave(); }
   };
 

@@ -1,0 +1,6 @@
+{
+  "name": "hair-force-one-count",
+  "private": true,
+  "description": "Shared play counter for Hair Force One (one Neon Function file, no packages)",
+  "type": "module"
+}
