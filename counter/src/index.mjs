@@ -14,8 +14,10 @@ const ALLOWED = ["https://wellmanaz.github.io"];
 
 // One SQL statement over HTTPS; returns its rows.
 async function query(text, params) {
-  const url = new URL(process.env.DATABASE_URL);
-  const r = await fetch("https://" + url.hostname + "/sql", {
+  // Neon serves it at the database host with its first part swapped for
+  // "api" (as Neon's own serverless driver does).
+  const host = new URL(process.env.DATABASE_URL).hostname.replace(/^[^.]+\./, "api.");
+  const r = await fetch("https://" + host + "/sql", {
     method: "POST",
     headers: { "Neon-Connection-String": process.env.DATABASE_URL, "content-type": "application/json" },
     body: JSON.stringify({ query: text, params: params || [] })
