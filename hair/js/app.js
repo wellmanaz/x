@@ -280,15 +280,13 @@
     A.say(q);
   }
 
-  // Clearing a stage puts up one of your pictures (art/clear/c1-c5.webp),
-  // in turn: c1 for the first clear, c2 for the next, and round again
-  // after c5. It stays up while "win so much" plays, and the next stage
+  // Clearing a stage randomly puts up one of your pictures
+  // (art/clear/c1-c5.webp). It stays up while "win so much" plays, and the next stage
   // waits for it; with Clips or Sound off it stays for the usual clear
   // pause. A, B, X, Y (Enter or Space, or a tap on a phone) skips it.
-  var CLEAR_PICS = 5, clearN = 0;
+  var CLEAR_PICS = 5;
   function showClearPic() {
-    ui.clearPic = { n: clearN % CLEAR_PICS + 1, t: ui.quote ? ui.quote.t : E.C.CLEAR_TIME };
-    clearN++;
+    ui.clearPic = { n: Math.floor(Math.random() * CLEAR_PICS) + 1, t: ui.quote ? ui.quote.t : E.C.CLEAR_TIME };
   }
 
   function updateGame(inp, dt) {
