@@ -1,5 +1,6 @@
 /* Hair Force One: drawing. Everything is drawn with canvas shapes made for
- * this game; there are no image files.
+ * this game, apart from the player's own pictures in art/ (the title
+ * picture, the hero, and the stage-clear pictures c1-c5).
  * The screen is 960 x 540 logical pixels. The maze (25 x 21 tiles of 24px)
  * sits in the middle with score panels either side.
  */
@@ -810,7 +811,7 @@
     var cx = FX + 25 * TILE / 2;
     if (g.mode === "ready") {
       banner(ctx, cx, 270, m.name.toUpperCase(), m.tip, th);
-    } else if (g.mode === "clear") {
+    } else if (g.mode === "clear" && !clearPicReady(info)) {
       outlined(ctx, "ALL THE GOLD!", cx, 262, 40, "#ffd447");
       text(ctx, "Next stop coming up", cx, 292, 18, "#fff", "center");
       for (var c = 0; c < 18; c++) {
@@ -875,6 +876,35 @@
     ctx.fillRect(0, 0, 960, 540);
     field(ctx, g, info, t);
     hud(ctx, g, info, t);
+    if (g.mode === "clear" && clearPicReady(info)) clearPicture(ctx, info, t);
+  }
+
+  // A stage clear: one of the player's pictures over the whole screen,
+  // fitted inside a gold frame, with confetti on top and how to skip it.
+  var SKIP = { pad: "A: next stage", keys: "Enter: next stage", touch: "Tap: next stage" };
+  function clearPicReady(info) {
+    return !!(info.clearPic && art["clear" + info.clearPic.n]);
+  }
+  function clearPicture(ctx, info, t) {
+    var pic = art["clear" + info.clearPic.n];
+    ctx.fillStyle = "rgba(0,0,0,0.86)";
+    ctx.fillRect(0, 0, 960, 540);
+    var maxW = 900, maxH = 430;
+    var k = Math.min(maxW / pic.naturalWidth, maxH / pic.naturalHeight);
+    var w = Math.round(pic.naturalWidth * k), h = Math.round(pic.naturalHeight * k);
+    var x = Math.round(480 - w / 2), y = Math.round(14 + (maxH - h) / 2);
+    ctx.fillStyle = "#d6a92c";
+    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+    ctx.drawImage(pic, x, y, w, h);
+    for (var c = 0; c < 26; c++) {
+      var bx = (c * 37 + t * 50) % 960, by = ((t * 140 + c * 83) % 580) - 20;
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(t * 4 + c);
+      ctx.fillStyle = c % 3 === 0 ? "#ffd447" : c % 3 === 1 ? "#ff5a4e" : "#ffffff";
+      ctx.fillRect(-4, -2, 8, 4);
+      ctx.restore();
+    }
+    outlined(ctx, "ALL THE GOLD!", 480, 488, 36, "#ffd447");
+    text(ctx, SKIP[info.device] || SKIP.pad, 480, 524, 16, "#c9cde6", "center", "normal");
   }
 
   // ---------- title and menus ----------
@@ -893,6 +923,7 @@
   }
   loadArt("title", "art/hair-force-one.webp?v=1");
   loadArt("hero", "art/hero.webp?v=1");
+  for (var ci = 1; ci <= 5; ci++) loadArt("clear" + ci, "art/clear/c" + ci + ".webp?v=1");
 
   function title(ctx, info, t) {
     var bg = ctx.createLinearGradient(0, 0, 0, 540);

@@ -540,6 +540,13 @@ function makePad() {
   tap(0);
   check("A plays again", ui.screen === "game" && ui.game !== gb);
 
+  // The stage-clear pictures the page asks for (art/clear/c1-c5).
+  for (let n = 1; n <= 5; n++) {
+    const f = path.join(ROOT, "art", "clear", "c" + n + ".webp");
+    check("clear picture c" + n + " is in the folder", fs.existsSync(f) && fs.statSync(f).size < 300 * 1024);
+    if (fs.existsSync(f)) w.HF.render.art["clear" + n] = await loadImage(fs.readFileSync(f));
+  }
+
   // Clearing a stage plays "win so much", kept for it alone.
   const gc = ui.game;
   gc.invincible = true;
@@ -551,10 +558,33 @@ function makePad() {
   frames(2);
   check("clearing a stage plays win so much", gc.mode === "clear" && played.length === pn + 1 && !!ui.quote &&
     ui.quote.q.id === "winning" && played[pn].src === ui.quote.q.clip.src, gc.mode + " " + (ui.quote && ui.quote.q.id));
+  check("clearing a stage puts up the first clear picture", !!ui.clearPic && ui.clearPic.n === 1 &&
+    Math.abs(ui.clearPic.t - ui.quote.t) < 0.1, JSON.stringify(ui.clearPic));
   shot("09-clear");
   check("the music stops for the stage clear", tune() === null);
   frames(Math.ceil(E.C.CLEAR_TIME * 60) + 3);
+  check("the next stage waits while the picture and win so much play", gc.mode === "clear" && gc.stageNum === 0 && !!ui.clearPic);
+  shot("09b-clear-held");
+  tap(0);
+  check("A skips the picture", !ui.clearPic);
+  frames(3);
   check("the next stage opens with the fanfare", gc.mode === "ready" && gc.stageNum === 1 && tune() === "intro");
+  // The next clear shows the next picture, and with Clips off it stays
+  // for the usual clear pause only.
+  for (let i = 0; i < 600 && gc.mode !== "play"; i++) frames(1);
+  for (let i = 0; i < gc.maze.item.length; i++) if (gc.maze.item[i] === 1) gc.maze.item[i] = 0;
+  const qx = Math.round(gc.player.x), qy = Math.round(gc.player.y);
+  gc.maze.item[qy * gc.maze.W + qx] = 1; gc.coinsLeft = 1;
+  const quotesWas = app.settings ? app.settings.quotes : null;
+  if (app.settings) app.settings.quotes = "off";
+  w.HF.audio.hush(); ui.quote = null;
+  frames(2);
+  check("the second clear shows the second picture", gc.mode === "clear" && !!ui.clearPic && ui.clearPic.n === 2,
+    gc.mode + " " + JSON.stringify(ui.clearPic));
+  frames(Math.ceil(E.C.CLEAR_TIME * 60) + 4);
+  check("with Clips off the next stage comes after the usual pause", gc.mode === "ready" && gc.stageNum === 2 && !ui.clearPic,
+    gc.mode + " " + gc.stageNum);
+  if (app.settings) app.settings.quotes = quotesWas;
   tap(9);
   ui.menu.index = ui.menu.rows.length - 1; tap(0);
   check("back at the title", ui.screen === "title");

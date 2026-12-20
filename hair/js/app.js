@@ -66,6 +66,7 @@
     newHigh: false,
     popups: [],
     quote: null,         // the clip playing now (heard, not shown)
+    clearPic: null,      // the picture up for a stage clear: { n: 1-5, t: seconds left }
     intro: null,         // the fanfare owed at the start of this stage
     acc: 0,
     last: null,
@@ -184,6 +185,7 @@
     ui.menu = null;
     ui.popups = [];
     ui.quote = null;
+    ui.clearPic = null;
     A.hush();
     ui.acc = 0;
     ui.pend = null;
@@ -201,6 +203,7 @@
     ui.menu = null;
     ui.game = null;
     ui.quote = null;
+    ui.clearPic = null;
     A.hush();
     input.forget();
   }
@@ -210,6 +213,7 @@
     if (ui.screen !== "game") return;
     ui.screen = "pause";
     A.hush();
+    ui.clearPic = null;   // the win clip is cut off, so the picture goes too
     openMenu("pause");
     A.play("move");
   }
@@ -256,7 +260,7 @@
         case "bigly": A.play("bigly"); blurt("bigly"); break;
         case "bonus": A.play("bonus"); blurt("bonus", e.kind); break;
         case "bricks": A.play("bricks"); blurt("bricks"); break;
-        case "clear": A.play("clear"); saveHigh(); blurt("clear"); break;
+        case "clear": A.play("clear"); saveHigh(); blurt("clear"); showClearPic(); break;
         case "game-over": A.play("over"); break;
         case "stage": ui.intro = ++introN; break;
         default: A.play(e.type);
@@ -276,9 +280,30 @@
     A.say(q);
   }
 
+  // Clearing a stage puts up one of your pictures (art/clear/c1-c5.webp),
+  // in turn: c1 for the first clear, c2 for the next, and round again
+  // after c5. It stays up while "win so much" plays, and the next stage
+  // waits for it; with Clips or Sound off it stays for the usual clear
+  // pause. A, B, X, Y (Enter or Space, or a tap on a phone) skips it.
+  var CLEAR_PICS = 5, clearN = 0;
+  function showClearPic() {
+    ui.clearPic = { n: clearN % CLEAR_PICS + 1, t: ui.quote ? ui.quote.t : E.C.CLEAR_TIME };
+    clearN++;
+  }
+
   function updateGame(inp, dt) {
     var g = ui.game;
     if (inp.pressed.menu || inp.pressed.esc) { pause(); return; }
+    var hold = false;
+    if (ui.clearPic) {
+      ui.clearPic.t -= dt;
+      var skip = inp.pressed.a || inp.pressed.b || inp.pressed.x || inp.pressed.y || inp.pressed.wall;
+      if (skip) { ui.pend = null; inp = { held: inp.held, pressed: {} }; }
+      if (skip || ui.clearPic.t <= 0 || g.mode !== "clear") ui.clearPic = null;
+      // Hold on the clear screen, one step short of the next stage, until
+      // the picture is done.
+      else if (g.modeT + STEP >= E.C.CLEAR_TIME) hold = true;
+    }
     // Presses wait for the next game step, so none is lost on a frame that
     // runs no step (a fast screen, or a frame that came early). A tap too
     // short to be held at a poll still counts as held for that step.
@@ -287,7 +312,7 @@
     ["up", "down", "left", "right"].forEach(function (d) {
       if (inp.pressed[d]) { pend[d] = true; pend.tap = d; }
     });
-    ui.acc = Math.min(ui.acc + dt, STEP * 6);
+    ui.acc = hold ? 0 : Math.min(ui.acc + dt, STEP * 6);
     while (ui.acc >= STEP) {
       ui.acc -= STEP;
       E.step(g, {
@@ -327,7 +352,7 @@
 
   function draw() {
     ctx.setTransform(RES, 0, 0, RES, 0, 0);
-    var info = { hi: ui.hi, popups: ui.popups, menuOpen: !!ui.menu, news: HF.NEWS,
+    var info = { hi: ui.hi, popups: ui.popups, menuOpen: !!ui.menu, news: HF.NEWS, clearPic: ui.clearPic,
       device: input.device(), xbox: input.onXbox };
     if (ui.screen === "title") {
       R.title(ctx, info, ui.t);
